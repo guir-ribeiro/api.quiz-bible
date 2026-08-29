@@ -13,9 +13,12 @@ const AD_UNIT_ID = isExpoGo
   ? null
   : __DEV__
   ? TestIds.INTERSTITIAL
+  // Bloco "Duelo Bíblico - novo jogo" (formato Intersticial no AdMob).
+  // Não confundir com o bloco de Banner (…/1172852187): o AdMob não entrega
+  // anúncio quando o formato pedido difere do formato do bloco.
   : Platform.select({
-      android: 'ca-app-pub-6614144876074379/1172852187',
-      ios: 'ca-app-pub-6614144876074379/1172852187',
+      android: 'ca-app-pub-6614144876074379/4509461961',
+      ios: 'ca-app-pub-6614144876074379/4509461961',
     });
 
 // ✅ Singleton global — uma única instância para todo o app

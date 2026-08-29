@@ -20,6 +20,7 @@ const BANNER_ID = isExpoGo
   ? null
   : __DEV__
   ? TestIds.BANNER
+  // Bloco "Duelo biblico - faixa" (formato Banner no AdMob).
   : 'ca-app-pub-6614144876074379/1172852187';
 
 const DIFFICULTY_CONFIG = {
