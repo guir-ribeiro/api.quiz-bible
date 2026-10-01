@@ -1,9 +1,28 @@
+import { colors } from '../constants/theme';
 // // app/_layout.js  (mesmo de antes)
 // app/_layout.js
-import { Stack } from 'expo-router';
+import { Stack, useRouter } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
+import { useEffect } from 'react';
+import { Platform } from 'react-native';
+import { isExpoGo } from '../constants/env';
 
 export default function RootLayout() {
+  const router = useRouter();
+
+  useEffect(() => {
+    if (isExpoGo || Platform.OS === 'web') return undefined;
+    // eslint-disable-next-line @typescript-eslint/no-require-imports
+    const Notifications = require('expo-notifications');
+    const openFromNotification = (response: any) => {
+      const url = response?.notification?.request?.content?.data?.url;
+      if (typeof url === 'string' && url.startsWith('/')) router.push(url as any);
+    };
+    const subscription = Notifications.addNotificationResponseReceivedListener(openFromNotification);
+    Notifications.getLastNotificationResponseAsync().then(openFromNotification).catch(() => {});
+    return () => subscription.remove();
+  }, [router]);
+
   return (
     <>
       <StatusBar style="light" />
@@ -11,15 +30,15 @@ export default function RootLayout() {
       <Stack
         screenOptions={{
           headerStyle: {
-            backgroundColor: '#001a33',
+            backgroundColor: colors.background,
           },
           headerTitleStyle: {
-            fontWeight: '900',
-            color: '#ffd700',
-            textTransform: 'uppercase',
+            fontWeight: '700',
+            color: colors.gold,
           },
-          headerTintColor: '#ffd700',
+          headerTintColor: colors.gold,
           headerShadowVisible: false,
+          contentStyle: { backgroundColor: colors.background },
         }}
       >
         {/* Tela Inicial: Sem header */}
@@ -29,13 +48,17 @@ export default function RootLayout() {
         <Stack.Screen 
           name="setup" 
           options={{ 
-            title: 'Configurar Desafio',
+            title: 'Novo duelo',
             headerTitleAlign: 'center' 
           }} 
         />
         
         {/* Tela de Jogo: Sem header (para o timer e placar brilharem) */}
         <Stack.Screen name="game" options={{ headerShown: false }} />
+
+        <Stack.Screen name="verse" options={{ headerShown: false }} />
+        <Stack.Screen name="privacy" options={{ headerShown: false }} />
+        <Stack.Screen name="support" options={{ headerShown: false }} />
         
         {/* Tela de Resultado: Removi o header aqui para o seu anúncio/fluxo */}
         <Stack.Screen 

@@ -86,7 +86,7 @@ export const verses = [
   { text: 'O coração do homem propõe o seu caminho; mas o Senhor lhe dirige os passos.', ref: 'Provérbios 16:9' },
   { text: 'O amigo ama em todo o tempo; e para a angústia nasce o irmão.', ref: 'Provérbios 17:17' },
   { text: 'Torre forte é o nome do Senhor; para ela corre o justo, e está seguro.', ref: 'Provérbios 18:10' },
-  { text: 'Chine. Enganosa é a graça, e vã é a formosura; mas a mulher que teme ao Senhor, essa será louvada.', ref: 'Provérbios 31:30' },
+  { text: 'Enganosa é a graça, e vã é a formosura; mas a mulher que teme ao Senhor, essa será louvada.', ref: 'Provérbios 31:30' },
   { text: 'Tudo fez formoso em seu tempo; também pôs na mente do homem a idéia da eternidade, se bem que este não possa descobrir a obra que Deus fez desde o princípio até o fim.', ref: 'Eclesiastes 3:11' },
   { text: 'Tu conservarás em paz aquele cuja mente está firme em ti; porque ele confia em ti.', ref: 'Isaías 26:3' },
   { text: 'Quando passares pelas águas, eu serei contigo; quando pelos rios, eles não te submergirão; quando passares pelo fogo, não te queimarás, nem a chama arderá em ti.', ref: 'Isaías 43:2' },

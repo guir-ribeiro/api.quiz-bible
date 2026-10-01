@@ -1,4 +1,4 @@
-import { useEffect, useRef } from 'react';
+import { useEffect, useRef, useCallback } from 'react';
 import { createAudioPlayer, setAudioModeAsync } from 'expo-audio';
 
 // Os arquivos vivem em assets/sounds/. Para acrescentar um som novo,
@@ -61,7 +61,7 @@ export function useSounds() {
     };
   }, []);
 
-  const play = (name) => {
+  const play = useCallback((name) => {
     const p = playersRef.current?.[name];
     if (!p) return;
     // `seekTo` é assíncrono: rebobina primeiro (para poder tocar de novo antes
@@ -70,7 +70,7 @@ export function useSounds() {
       .then(() => p.seekTo(0))
       .catch(() => {})
       .finally(() => { try { p.play(); } catch {} });
-  };
+  }, []);
 
   return { play };
 }

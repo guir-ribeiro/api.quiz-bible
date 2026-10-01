@@ -65,7 +65,12 @@ export async function scheduleAllNotifications() {
       if (verseAt > now) {
         const verse = getVerseOfTheDay(verseAt);
         await Notifications.scheduleNotificationAsync({
-          content: { title: `📖 ${verse.ref}`, body: verse.text, ...channel },
+          content: {
+            title: `📖 ${verse.ref}`,
+            body: verse.text,
+            data: { url: `/verse?date=${getDayKey(verseAt)}` },
+            ...channel,
+          },
           trigger: { type: 'date', date: verseAt },
         });
       }

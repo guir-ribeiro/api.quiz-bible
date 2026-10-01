@@ -1,8 +1,10 @@
+import { useReducedMotion } from '../hooks/useReducedMotion';
+import { colors as c, page } from '../constants/theme';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { useState, useEffect, useRef } from 'react';
 import {
   View, Text, TouchableOpacity, StyleSheet,
-  Modal, Animated, Easing, Alert
+  Modal, Animated, Easing, ScrollView
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Ionicons, MaterialCommunityIcons, FontAwesome5 } from '@expo/vector-icons';
@@ -13,19 +15,21 @@ import { useSounds } from '../hooks/useSounds';
 const TIME = 20;
 const points = { easy: 10, medium: 20, hard: 30 };
 const OPTION_LETTERS = ['A', 'B', 'C', 'D'];
-const DIFF_COLORS = { easy: '#4caf50', medium: '#ff9800', hard: '#f44336' };
+const DIFF_COLORS = { easy: c.mint, medium: '#ff9800', hard: c.danger };
 const FEEDBACK_BG = { correct: '#1a4a1a', wrong: '#4a1a1a', timeout: '#4a2e00', skip: '#2a2a2a' };
-const FEEDBACK_BORDER = { correct: '#4caf50', wrong: '#f44336', timeout: '#ff9800', skip: '#888' };
+const FEEDBACK_BORDER = { correct: c.mint, wrong: c.danger, timeout: '#ff9800', skip: '#888' };
 
 // Multiplicador por nº de tentativas: 100% → 75% → 50%
 const STEAL_MULTIPLIERS = [1, 0.75, 0.5];
 
 // ── Feedback Modal ───────────────────────────────────────────────
-const FeedbackModal = ({ visible, type, pts, teamName }) => {
+const FeedbackModal = ({ visible, type, pts, teamName, isSolo }) => {
+  const reducedMotion = useReducedMotion();
   const anim = useRef(new Animated.Value(0)).current;
   const scaleAnim = useRef(new Animated.Value(0.5)).current;
 
   useEffect(() => {
+    if (reducedMotion) { anim.setValue(1); scaleAnim.setValue(1); return; }
     if (visible) {
       Animated.parallel([
         Animated.spring(anim, { toValue: 1, tension: 50, friction: 7, useNativeDriver: true }),
@@ -35,7 +39,8 @@ const FeedbackModal = ({ visible, type, pts, teamName }) => {
       anim.setValue(0);
       scaleAnim.setValue(0.5);
     }
-  }, [visible]);
+    return () => { anim.stopAnimation(); scaleAnim.stopAnimation(); };
+  }, [visible, reducedMotion, anim, scaleAnim]);
 
   if (!visible) return null;
 
@@ -47,18 +52,18 @@ const FeedbackModal = ({ visible, type, pts, teamName }) => {
     },
     wrong: {
       icon: <Ionicons name="close-circle" size={90} color="#f44336" />,
-      title: 'ERRADO!',
-      message: 'O próximo time\npode roubar a vez...',
+      title: 'QUASE LÁ!',
+      message: isSolo ? 'Cada pergunta é uma chance de aprender.' : 'O próximo time pode roubar a vez…',
     },
     timeout: {
       icon: <MaterialCommunityIcons name="timer-off" size={90} color="#ff9800" />,
       title: 'TEMPO ESGOTADO!',
-      message: 'Passando para\no próximo...',
+      message: isSolo ? 'Respire. A próxima é uma nova chance.' : 'Passando para o próximo time…',
     },
     skip: {
       icon: <MaterialCommunityIcons name="skip-next-circle" size={90} color="#888" />,
-      title: 'PERGUNTA PULADA!',
-      message: 'Ninguém acertou...\nPróxima!',
+      title: 'VAMOS APRENDER',
+      message: 'Esta pergunta estará na revisão ao final.',
     },
   };
 
@@ -85,6 +90,39 @@ const FeedbackModal = ({ visible, type, pts, teamName }) => {
   );
 };
 
+const QuitModal = ({ visible, onContinue, onQuit }) => {
+  if (!visible) return null;
+  return (
+    <View style={quitModal.overlay} accessibilityViewIsModal>
+      <View style={quitModal.content}>
+        <View style={quitModal.iconWrap}>
+          <Ionicons name="exit-outline" size={28} color={c.gold} />
+        </View>
+        <Text style={quitModal.title}>Sair da partida?</Text>
+        <Text style={quitModal.message}>Seu progresso desta partida será perdido.</Text>
+        <TouchableOpacity accessibilityRole="button" onPress={onQuit} style={quitModal.quitButton}>
+          <Text style={quitModal.quitText}>Sair da partida</Text>
+        </TouchableOpacity>
+        <TouchableOpacity accessibilityRole="button" onPress={onContinue} style={quitModal.continueButton}>
+          <Text style={quitModal.continueText}>Continuar jogando</Text>
+        </TouchableOpacity>
+      </View>
+    </View>
+  );
+};
+
+const quitModal = StyleSheet.create({
+  overlay: { position: 'absolute', zIndex: 20, elevation: 20, top: 0, right: 0, bottom: 0, left: 0, backgroundColor: 'rgba(3, 9, 18, 0.78)', alignItems: 'center', justifyContent: 'center', padding: 24 },
+  content: { width: '100%', maxWidth: 360, padding: 24, borderRadius: 24, backgroundColor: c.surface, borderWidth: 1, borderColor: c.border, alignItems: 'center' },
+  iconWrap: { width: 56, height: 56, borderRadius: 18, backgroundColor: '#302B25', alignItems: 'center', justifyContent: 'center', marginBottom: 14 },
+  title: { color: c.text, fontSize: 22, fontWeight: '800', textAlign: 'center' },
+  message: { color: c.muted, fontSize: 14, lineHeight: 21, textAlign: 'center', marginTop: 8, marginBottom: 22 },
+  quitButton: { width: '100%', minHeight: 48, borderRadius: 14, backgroundColor: c.danger, alignItems: 'center', justifyContent: 'center' },
+  quitText: { color: c.background, fontSize: 15, fontWeight: '800' },
+  continueButton: { width: '100%', minHeight: 48, alignItems: 'center', justifyContent: 'center', marginTop: 6 },
+  continueText: { color: c.muted, fontSize: 15, fontWeight: '700' },
+});
+
 const modal = StyleSheet.create({
   overlay: {
     flex: 1,
@@ -100,11 +138,12 @@ const modal = StyleSheet.create({
     borderWidth: 2,
   },
   title: {
-    fontSize: 38,
+    fontSize: 28,
     color: '#fff',
     fontWeight: '900',
     marginTop: 16,
-    letterSpacing: 2,
+    letterSpacing: 0,
+    textAlign: 'center',
   },
   message: {
     fontSize: 17,
@@ -117,19 +156,22 @@ const modal = StyleSheet.create({
 
 // ── Timer ────────────────────────────────────────────────────────
 const TimerDisplay = ({ time, play }) => {
-  const color = time > 10 ? '#ffd700' : time > 5 ? '#ff9800' : '#f44336';
+  const reducedMotion = useReducedMotion();
+  const color = time > 10 ? c.gold : time > 5 ? '#ff9800' : c.danger;
   const scaleAnim = useRef(new Animated.Value(1)).current;
 
   useEffect(() => {
     if (time <= 5 && time > 0) {
       Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
       play?.('tick');
+      if (reducedMotion) return;
       Animated.sequence([
         Animated.timing(scaleAnim, { toValue: 1.2, duration: 100, useNativeDriver: true }),
         Animated.timing(scaleAnim, { toValue: 1, duration: 100, useNativeDriver: true }),
       ]).start();
     }
-  }, [time]);
+    return () => scaleAnim.stopAnimation();
+  }, [time, play, scaleAnim, reducedMotion]);
 
   return (
     <Animated.View style={[timerSt.circle, { borderColor: color, transform: [{ scale: scaleAnim }] }]}>
@@ -179,9 +221,11 @@ export default function Game() {
   const [quitting, setQuitting] = useState(false); // diálogo de saída aberto
   const missedQuestionsRef = useRef([]); // perguntas que ninguém acertou (pra revisão final)
 
+  const reducedMotion = useReducedMotion();
   const cardAnim = useRef(new Animated.Value(0)).current;
 
   useEffect(() => {
+    if (reducedMotion) { cardAnim.setValue(1); return; }
     cardAnim.setValue(0);
     Animated.timing(cardAnim, {
       toValue: 1,
@@ -189,33 +233,20 @@ export default function Game() {
       easing: Easing.out(Easing.cubic),
       useNativeDriver: true,
     }).start();
-  }, [questionIndex]);
-
-  if (qs.length === 0 || teams.length === 0) {
-    return (
-      <View style={[styles.container, { paddingTop: insets.top }]}>
-        <Text style={{ color: '#fff' }}>Carregando...</Text>
-      </View>
-    );
-  }
+    return () => cardAnim.stopAnimation();
+  }, [questionIndex, cardAnim, reducedMotion]);
 
   const qCurrent = qs[questionIndex];
   const isLast = questionIndex === qs.length - 1;
   const doubleMultiplier = isLast ? 2 : 1;
-  const diffColor = DIFF_COLORS[qCurrent.difficulty];
+  const diffColor = DIFF_COLORS[qCurrent?.difficulty];
 
   // Pontos em disputa agora (100% → 75% → 50%, dobrados se for a última)
   const stealMultiplier = STEAL_MULTIPLIERS[stealCount] ?? 0.5;
   const currentPoints = Math.round(
-    points[qCurrent.difficulty] * doubleMultiplier * stealMultiplier
+    (points[qCurrent?.difficulty] || 0) * doubleMultiplier * stealMultiplier
   );
 
-  useEffect(() => {
-    if (answered || modalVisible || quitting) return;
-    if (time === 0) { handleTimeout(); return; }
-    const timer = setTimeout(() => setTime((s) => s - 1), 1000);
-    return () => clearTimeout(timer);
-  }, [time, answered, modalVisible, quitting]);
 
   const showFeedbackAndNext = (type, pts, nextAction) => {
     setFeedbackType(type);
@@ -308,16 +339,24 @@ export default function Game() {
   const confirmQuit = () => {
     if (answered || modalVisible) return;
     setQuitting(true);
-    Alert.alert(
-      'Desistir da partida?',
-      'O progresso desta partida será perdido.',
-      [
-        { text: 'Continuar jogando', style: 'cancel', onPress: () => setQuitting(false) },
-        { text: 'Desistir', style: 'destructive', onPress: () => router.replace('/') },
-      ],
-      { onDismiss: () => setQuitting(false) } // Android: toque fora do diálogo
-    );
   };
+
+  const timeoutHandler = useRef(handleTimeout);
+  useEffect(() => { timeoutHandler.current = handleTimeout; });
+  useEffect(() => {
+    if (!qs.length || !teams.length || answered || modalVisible || quitting) return;
+    if (time === 0) { timeoutHandler.current(); return; }
+    const timer = setTimeout(() => setTime((seconds) => seconds - 1), 1000);
+    return () => clearTimeout(timer);
+  }, [time, answered, modalVisible, quitting, qs.length, teams.length]);
+
+  if (qs.length === 0 || teams.length === 0) {
+    return (
+      <View style={[styles.container, { paddingTop: insets.top }]}>
+        <Text style={{ color: '#fff' }}>Carregando...</Text>
+      </View>
+    );
+  }
 
   const cardTranslateY = cardAnim.interpolate({ inputRange: [0, 1], outputRange: [40, 0] });
 
@@ -329,8 +368,16 @@ export default function Game() {
         type={feedbackType}
         pts={gainedPoints}
         teamName={teams[currentTeam]?.name}
+        isSolo={teams.length === 1}
       />
 
+      <QuitModal
+        visible={quitting}
+        onContinue={() => setQuitting(false)}
+        onQuit={() => { setQuitting(false); router.replace('/'); }}
+      />
+
+      <ScrollView contentContainerStyle={styles.gameContent} showsVerticalScrollIndicator={false}>
       {/* TOP BAR */}
       <View style={styles.topBar}>
         <TimerDisplay time={time} play={play} />
@@ -351,6 +398,7 @@ export default function Game() {
         <View style={styles.rightCol}>
           <TouchableOpacity
             style={styles.quitBtn}
+            accessibilityRole="button" accessibilityLabel="Sair da partida"
             onPress={confirmQuit}
             hitSlop={{ top: 12, bottom: 12, left: 12, right: 12 }}
           >
@@ -365,6 +413,7 @@ export default function Game() {
         </View>
       </View>
 
+      <View accessibilityRole="progressbar" accessibilityValue={{ min: 0, max: qs.length, now: questionIndex + 1 }} style={styles.roundTrack}><View style={[styles.roundFill, { width: `${((questionIndex + 1) / qs.length) * 100}%` }]} /></View>
       {/* PLACAR */}
       <View style={styles.scoreRow}>
         {teams.map((team, idx) => (
@@ -390,7 +439,7 @@ export default function Game() {
         <View style={styles.questionMeta}>
           <View style={[styles.diffBadge, { backgroundColor: diffColor + '33', borderColor: diffColor }]}>
             <Text style={[styles.diffTxt, { color: diffColor }]}>
-              {qCurrent.difficulty.toUpperCase()}
+              {{ easy: 'Fácil', medium: 'Médio', hard: 'Difícil' }[qCurrent.difficulty]}
             </Text>
           </View>
 
@@ -421,6 +470,7 @@ export default function Game() {
                 answered && i === selectedOption && styles.optSelected,
                 answered && styles.optDone,
               ]}
+              accessibilityRole="button" accessibilityLabel={`${OPTION_LETTERS[i]}. ${o}`} accessibilityState={{ disabled: answered || modalVisible }}
               onPress={() => answer(i)}
               disabled={answered || modalVisible}
               activeOpacity={0.8}
@@ -434,6 +484,7 @@ export default function Game() {
         </View>
 
       </Animated.View>
+      </ScrollView>
     </View>
   );
 }
@@ -441,18 +492,21 @@ export default function Game() {
 const styles = StyleSheet.create({
   container: {
     flex: 1,
-    backgroundColor: '#001a33',
+    backgroundColor: c.background,
     paddingHorizontal: 16,
   },
 
+  gameContent: { ...page, flexGrow: 1, paddingBottom: 10 },
+  roundTrack: { height: 5, borderRadius: 3, backgroundColor: c.border, marginBottom: 18, overflow: 'hidden' },
+  roundFill: { height: '100%', backgroundColor: c.gold, borderRadius: 3 },
   rightCol: {
     alignItems: 'flex-end',
     gap: 6,
   },
   quitBtn: {
-    width: 26,
-    height: 26,
-    borderRadius: 13,
+    width: 44,
+    height: 44,
+    borderRadius: 16,
     alignItems: 'center',
     justifyContent: 'center',
     backgroundColor: 'rgba(255,255,255,0.06)',
@@ -474,13 +528,13 @@ const styles = StyleSheet.create({
   },
   turnLabel: {
     fontSize: 10,
-    color: 'rgba(255,255,255,0.5)',
+    color: c.muted,
     letterSpacing: 2,
     textTransform: 'uppercase',
   },
   turnName: {
     fontSize: 20,
-    color: '#ffd700',
+    color: c.gold,
     fontWeight: '900',
     textTransform: 'uppercase',
     textAlign: 'center',
@@ -488,7 +542,7 @@ const styles = StyleSheet.create({
   stealBadge: {
     flexDirection: 'row',
     alignItems: 'center',
-    backgroundColor: '#f44336',
+    backgroundColor: c.danger,
     paddingHorizontal: 8,
     paddingVertical: 2,
     borderRadius: 10,
@@ -498,25 +552,28 @@ const styles = StyleSheet.create({
   progressBadge: {
     flexDirection: 'row',
     alignItems: 'baseline',
-    backgroundColor: 'rgba(255,215,0,0.1)',
+    backgroundColor: 'rgba(245,199,107,0.1)',
     borderWidth: 1,
-    borderColor: 'rgba(255,215,0,0.3)',
+    borderColor: 'rgba(245,199,107,0.3)',
     borderRadius: 12,
     paddingHorizontal: 12,
     paddingVertical: 8,
   },
-  progressTxt: { color: '#ffd700', fontWeight: '900', fontSize: 20 },
-  progressSep: { color: 'rgba(255,255,255,0.3)', fontSize: 14, marginHorizontal: 2 },
-  progressTotal: { color: 'rgba(255,255,255,0.4)', fontSize: 13 },
+  progressTxt: { color: c.gold, fontWeight: '900', fontSize: 20 },
+  progressSep: { color: c.muted, fontSize: 14, marginHorizontal: 2 },
+  progressTotal: { color: c.muted, fontSize: 13 },
 
   // PLACAR
   scoreRow: {
     flexDirection: 'row',
+    flexWrap: 'wrap',
     gap: 8,
     marginBottom: 14,
   },
   scoreItem: {
-    flex: 1,
+    flexGrow: 1,
+    flexBasis: '22%',
+    minWidth: 70,
     alignItems: 'center',
     backgroundColor: 'rgba(255,255,255,0.05)',
     borderRadius: 12,
@@ -525,8 +582,8 @@ const styles = StyleSheet.create({
     borderColor: 'rgba(255,255,255,0.08)',
   },
   scoreItemActive: {
-    backgroundColor: 'rgba(255,215,0,0.1)',
-    borderColor: '#ffd700',
+    backgroundColor: 'rgba(245,199,107,0.1)',
+    borderColor: c.gold,
   },
   scoreName: {
     fontSize: 11,
@@ -536,22 +593,22 @@ const styles = StyleSheet.create({
     letterSpacing: 0.5,
     paddingHorizontal: 4,
   },
-  scoreNameActive: { color: '#ffd700' },
+  scoreNameActive: { color: c.gold },
   scorePoints: {
     fontSize: 24,
-    color: 'rgba(255,255,255,0.5)',
+    color: c.muted,
     fontWeight: '900',
   },
   scorePointsActive: { color: '#fff' },
-  scorePts: { fontSize: 9, color: 'rgba(255,255,255,0.3)', letterSpacing: 1 },
+  scorePts: { fontSize: 9, color: c.muted, letterSpacing: 1 },
 
   // CARD
   questionCard: {
     flex: 1,
-    backgroundColor: 'rgba(255,255,255,0.04)',
+    backgroundColor: c.surface,
     borderRadius: 24,
     borderWidth: 1,
-    borderColor: 'rgba(255,215,0,0.2)',
+    borderColor: '#36506C',
     padding: 20,
   },
   questionMeta: {
@@ -571,35 +628,34 @@ const styles = StyleSheet.create({
   pointsBadge: {
     flexDirection: 'row',
     alignItems: 'center',
-    backgroundColor: 'rgba(255,215,0,0.1)',
+    backgroundColor: 'rgba(245,199,107,0.1)',
     paddingHorizontal: 10,
     paddingVertical: 4,
     borderRadius: 20,
     borderWidth: 1,
-    borderColor: 'rgba(255,215,0,0.3)',
+    borderColor: 'rgba(245,199,107,0.3)',
   },
-  pointsTxt: { color: '#ffd700', fontSize: 11, fontWeight: '900', letterSpacing: 1 },
+  pointsTxt: { color: c.gold, fontSize: 11, fontWeight: '900', letterSpacing: 1 },
   lastBadge: {
     flexDirection: 'row',
     alignItems: 'center',
-    backgroundColor: 'rgba(255,215,0,0.15)',
+    backgroundColor: '#2B3C55',
     paddingHorizontal: 10,
     paddingVertical: 4,
     borderRadius: 20,
     borderWidth: 1,
-    borderColor: 'rgba(255,215,0,0.4)',
+    borderColor: 'rgba(245,199,107,0.4)',
   },
-  lastTxt: { color: '#ffd700', fontSize: 10, fontWeight: '900', letterSpacing: 1 },
+  lastTxt: { color: c.gold, fontSize: 10, fontWeight: '900', letterSpacing: 1 },
 
   question: {
     fontSize: 20,
     color: '#fff',
     fontWeight: '700',
-    textAlign: 'center',
-    lineHeight: 28,
+    textAlign: 'left',
+    lineHeight: 30,
     marginBottom: 20,
-    flex: 1,
-    textAlignVertical: 'center',
+    marginTop: 8,
   },
 
   // OPÇÕES
@@ -607,12 +663,12 @@ const styles = StyleSheet.create({
   opt: {
     flexDirection: 'row',
     alignItems: 'center',
-    backgroundColor: '#0a2a4a',
+    backgroundColor: c.elevated,
     borderRadius: 14,
     paddingVertical: 14,
     paddingHorizontal: 14,
     borderWidth: 1,
-    borderColor: 'rgba(255,215,0,0.2)',
+    borderColor: '#36506C',
     elevation: 4,
   },
   optSelected: {
@@ -627,14 +683,14 @@ const styles = StyleSheet.create({
     width: 32,
     height: 32,
     borderRadius: 8,
-    backgroundColor: '#ffd700',
+    backgroundColor: c.border,
     alignItems: 'center',
     justifyContent: 'center',
     marginRight: 14,
     flexShrink: 0,
   },
   optLetterDone: { backgroundColor: '#444' },
-  optLetterTxt: { color: '#001a33', fontWeight: '900', fontSize: 14 },
+  optLetterTxt: { color: c.gold, fontWeight: '900', fontSize: 14 },
   optTxt: { flex: 1, fontSize: 15, color: '#fff', fontWeight: '700' },
-  optTxtDone: { color: 'rgba(255,255,255,0.4)' },
+  optTxtDone: { color: c.muted },
 });

@@ -1,3 +1,5 @@
+import { useReducedMotion } from '../hooks/useReducedMotion';
+import { colors as c, page } from '../constants/theme';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { useState, useEffect, useRef } from 'react';
 import { View, Text, TouchableOpacity, StyleSheet, ScrollView, Animated, Easing } from 'react-native';
@@ -11,7 +13,7 @@ import { getVerseOfTheDay } from '../constants/verses';
 import StreakBadge from '../components/StreakBadge';
 
 const MEDALS = [
-  { color: '#ffd700', borderColor: '#b8860b', icon: 'crown',  size: 26 },
+  { color: c.gold, borderColor: c.goldDark, icon: 'crown',  size: 26 },
   { color: '#c0c0c0', borderColor: '#888',    icon: 'medal',  size: 22 },
   { color: '#cd7f32', borderColor: '#7a4a00', icon: 'medal',  size: 20 },
 ];
@@ -36,11 +38,12 @@ export default function Result() {
   const pct = totalQuestions ? hits / totalQuestions : 0;
 
   const soloFeedback =
-    pct === 1 ? { icon: 'crown', color: '#ffd700', msg: 'Perfeito! Gabaritou o desafio.' }
-    : pct >= 0.7 ? { icon: 'medal', color: '#ffd700', msg: 'Muito bem! Quase lá.' }
+    pct === 1 ? { icon: 'crown', color: c.gold, msg: 'Perfeito! Gabaritou o desafio.' }
+    : pct >= 0.7 ? { icon: 'medal', color: c.gold, msg: 'Muito bem! Quase lá.' }
     : pct >= 0.4 ? { icon: 'book-open', color: '#c0c0c0', msg: 'Bom começo — siga estudando!' }
-    : { icon: 'seedling', color: '#4caf50', msg: 'Todo mestre já foi aprendiz.' };
+    : { icon: 'seedling', color: c.mint, msg: 'Todo mestre já foi aprendiz.' };
 
+  const reducedMotion = useReducedMotion();
   const crownAnim = useRef(new Animated.Value(0)).current;
   const fadeAnim  = useRef(new Animated.Value(0)).current;
   const scaleAnim = useRef(new Animated.Value(0.5)).current;
@@ -58,38 +61,46 @@ export default function Result() {
       scheduleAllNotifications();
     });
     return () => { alive = false; };
-  }, [daily]);
+  }, [daily, hits, winner.score]);
 
   useEffect(() => {
-    Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
-    Animated.sequence([
+    if (reducedMotion) {
+      fadeAnim.setValue(1); scaleAnim.setValue(1); slideAnim.setValue(0); crownAnim.setValue(0);
+      return;
+    }
+    const entrance = Animated.sequence([
       Animated.delay(200),
       Animated.parallel([
         Animated.spring(scaleAnim, { toValue: 1, tension: 50, friction: 7, useNativeDriver: true }),
         Animated.timing(fadeAnim, { toValue: 1, duration: 500, useNativeDriver: true }),
         Animated.spring(slideAnim, { toValue: 0, tension: 60, friction: 8, useNativeDriver: true }),
       ]),
-    ]).start();
+    ]);
+    entrance.start();
 
-    Animated.loop(
+    const float = Animated.loop(
       Animated.sequence([
         Animated.timing(crownAnim, { toValue: -8, duration: 1000, easing: Easing.inOut(Easing.ease), useNativeDriver: true }),
         Animated.timing(crownAnim, { toValue: 0,  duration: 1000, easing: Easing.inOut(Easing.ease), useNativeDriver: true }),
       ])
-    ).start();
-  }, []);
+    );
+    float.start();
+    return () => { entrance.stop(); float.stop(); };
+  }, [reducedMotion, crownAnim, fadeAnim, scaleAnim, slideAnim]);
+
+  useEffect(() => { Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success); }, []);
 
   const restart = () => showAd(() => router.replace('/setup'));
 
   return (
     <View style={[styles.container, { paddingTop: insets.top }]}>
-      <ScrollView contentContainerStyle={styles.scroll} showsVerticalScrollIndicator={false}>
+      <ScrollView contentContainerStyle={[styles.scroll, { paddingBottom: insets.bottom + 28 }]} showsVerticalScrollIndicator={false}>
 
         {/* Título */}
         <Animated.View style={[styles.titleRow, { opacity: fadeAnim, transform: [{ translateY: slideAnim }] }]}>
-          <MaterialCommunityIcons name="sword" size={18} color="rgba(255,215,0,0.5)" />
+          <MaterialCommunityIcons name="sword" size={18} color="rgba(245,199,107,0.5)" />
           <Text style={styles.title}>{isSolo ? 'DESAFIO CONCLUÍDO' : 'BATALHA ENCERRADA'}</Text>
-          <MaterialCommunityIcons name="sword" size={18} color="rgba(255,215,0,0.5)" style={{ transform: [{ scaleX: -1 }] }} />
+          <MaterialCommunityIcons name="sword" size={18} color="rgba(245,199,107,0.5)" style={{ transform: [{ scaleX: -1 }] }} />
         </Animated.View>
 
         {/* Nas partidas livres o selo compacto basta — no desafio diário
@@ -104,7 +115,7 @@ export default function Result() {
             <FontAwesome5
               name={isSolo ? soloFeedback.icon : 'crown'}
               size={isSolo ? 54 : 70}
-              color={isSolo ? soloFeedback.color : '#ffd700'}
+              color={isSolo ? soloFeedback.color : c.gold}
             />
           </Animated.View>
 
@@ -153,18 +164,18 @@ export default function Result() {
             </View>
 
             {sorted.map((team, index) => {
-              const medal = MEDALS[index] || { color: 'rgba(255,255,255,0.3)', borderColor: '#333', icon: 'circle', size: 14 };
+              const medal = MEDALS[index] || { color: c.muted, borderColor: '#333', icon: 'circle', size: 14 };
               return (
                 <View key={team.id} style={styles.rankItem}>
                   <View style={[styles.rankMedal, { backgroundColor: medal.color + '22', borderColor: medal.borderColor }]}>
                     <FontAwesome5 name={medal.icon} size={medal.size} color={medal.color} />
                   </View>
-                  <Text style={[styles.rankPos, index === 0 && { color: '#ffd700' }]}>{index + 1}º</Text>
+                  <Text style={[styles.rankPos, index === 0 && { color: c.gold }]}>{index + 1}º</Text>
                   <Text style={[styles.rankName, index === 0 && { color: '#fff', fontWeight: '900' }]} numberOfLines={1}>
                     {team.name}
                   </Text>
                   <View style={styles.rankScoreBadge}>
-                    <Text style={[styles.rankScore, index === 0 && { color: '#ffd700' }]}>{team.score}</Text>
+                    <Text style={[styles.rankScore, index === 0 && { color: c.gold }]}>{team.score}</Text>
                     <Text style={styles.rankPts}>pts</Text>
                   </View>
                 </View>
@@ -178,7 +189,7 @@ export default function Result() {
           <Animated.View style={[styles.reviewCard, { opacity: fadeAnim }]}>
             <View style={styles.rankHeader}>
               <FontAwesome5 name="book-open" size={14} color="#ffd700" />
-              <Text style={styles.rankTitle}>REVISÃO — NINGUÉM ACERTOU</Text>
+              <Text style={styles.rankTitle}>PARA APRENDER AINDA MAIS</Text>
             </View>
             {missedQuestions.map((q, idx) => (
               <View key={idx} style={styles.reviewItem}>
@@ -200,10 +211,12 @@ export default function Result() {
         </Animated.View>
 
         {/* Botão Novo Duelo */}
-        <TouchableOpacity style={styles.btn} onPress={restart} activeOpacity={0.85}>
+        <TouchableOpacity accessibilityRole="button" style={styles.btn} onPress={restart} activeOpacity={0.85}>
           <MaterialCommunityIcons name="sword-cross" size={24} color="#001a33" style={{ marginRight: 10 }} />
-          <Text style={styles.btnTxt}>NOVO DUELO</Text>
+          <Text style={styles.btnTxt}>Jogar novamente</Text>
         </TouchableOpacity>
+
+        <TouchableOpacity accessibilityRole="button" onPress={() => router.replace('/')} style={styles.homeBtn}><Text style={styles.homeText}>Voltar ao início</Text></TouchableOpacity>
 
         <Text style={styles.footerTxt}>✝ Que a sabedoria seja sua espada ✝</Text>
 
@@ -215,9 +228,10 @@ export default function Result() {
 const styles = StyleSheet.create({
   container: {
     flex: 1,
-    backgroundColor: '#001a33',
+    backgroundColor: c.background,
   },
   scroll: {
+    ...page,
     alignItems: 'center',
     justifyContent: 'center',
     flexGrow: 1,
@@ -233,30 +247,32 @@ const styles = StyleSheet.create({
     marginBottom: 24,
   },
   title: {
-    color: 'rgba(255,215,0,0.7)',
+    flexShrink: 1,
+    textAlign: 'center',
+    color: c.gold,
     fontSize: 13,
     fontWeight: '900',
-    letterSpacing: 4,
+    letterSpacing: 1,
     textTransform: 'uppercase',
   },
 
   // WINNER CARD
   winnerCard: {
     width: '100%',
-    backgroundColor: '#0d1f0d',
+    backgroundColor: c.surface,
     borderRadius: 28,
     borderWidth: 2,
-    borderColor: 'rgba(255,215,0,0.4)',
+    borderColor: 'rgba(245,199,107,0.4)',
     alignItems: 'center',
     paddingVertical: 36,
     paddingHorizontal: 24,
     marginBottom: 20,
     position: 'relative',
     overflow: 'hidden',
-    elevation: 16,
-    shadowColor: '#ffd700',
+    elevation: 3,
+    shadowColor: c.gold,
     shadowOffset: { width: 0, height: 0 },
-    shadowOpacity: 0.3,
+    shadowOpacity: 0.1,
     shadowRadius: 20,
   },
   glowBehind: {
@@ -265,26 +281,26 @@ const styles = StyleSheet.create({
     width: 200,
     height: 200,
     borderRadius: 100,
-    backgroundColor: 'rgba(255,215,0,0.05)',
+    backgroundColor: 'rgba(245,199,107,0.05)',
   },
   championLabel: {
-    color: '#ffd700',
+    color: c.gold,
     fontSize: 12,
     fontWeight: '900',
-    letterSpacing: 4,
+    letterSpacing: 1,
     marginTop: 16,
     opacity: 0.9,
   },
   winnerName: {
-    fontSize: 46,
+    fontSize: 32,
     color: '#fff',
     fontWeight: '900',
     textAlign: 'center',
     marginVertical: 8,
     textTransform: 'uppercase',
-    textShadowColor: 'rgba(255,215,0,0.3)',
+    textShadowColor: 'rgba(245,199,107,0.3)',
     textShadowOffset: { width: 0, height: 0 },
-    textShadowRadius: 15,
+    textShadowRadius: 0,
   },
   streakBadge: {
     flexDirection: 'row',
@@ -309,9 +325,9 @@ const styles = StyleSheet.create({
     color: '#fff',
     fontWeight: '900',
     marginTop: 6,
-    textShadowColor: 'rgba(255,215,0,0.3)',
+    textShadowColor: 'rgba(245,199,107,0.3)',
     textShadowOffset: { width: 0, height: 0 },
-    textShadowRadius: 15,
+    textShadowRadius: 0,
   },
   soloHitsTotal: {
     fontSize: 34,
@@ -319,10 +335,10 @@ const styles = StyleSheet.create({
     fontWeight: '900',
   },
   soloHitsLabel: {
-    color: 'rgba(255,255,255,0.4)',
+    color: c.muted,
     fontSize: 11,
     fontWeight: '900',
-    letterSpacing: 4,
+    letterSpacing: 1,
     marginTop: -4,
   },
   soloMsg: {
@@ -335,16 +351,16 @@ const styles = StyleSheet.create({
   pointsBadge: {
     flexDirection: 'row',
     alignItems: 'center',
-    backgroundColor: 'rgba(255,215,0,0.12)',
+    backgroundColor: '#2B3C55',
     paddingHorizontal: 20,
     paddingVertical: 10,
     borderRadius: 30,
     borderWidth: 1,
-    borderColor: 'rgba(255,215,0,0.4)',
+    borderColor: 'rgba(245,199,107,0.4)',
     marginTop: 8,
   },
   pointsTxt: {
-    color: '#ffd700',
+    color: c.gold,
     fontWeight: '900',
     fontSize: 18,
     letterSpacing: 2,
@@ -353,10 +369,10 @@ const styles = StyleSheet.create({
   // RANKING
   rankCard: {
     width: '100%',
-    backgroundColor: 'rgba(255,255,255,0.04)',
+    backgroundColor: c.surface,
     borderRadius: 24,
     borderWidth: 1,
-    borderColor: 'rgba(255,215,0,0.12)',
+    borderColor: '#2B3C55',
     padding: 20,
     marginBottom: 24,
   },
@@ -367,10 +383,11 @@ const styles = StyleSheet.create({
     marginBottom: 16,
   },
   rankTitle: {
-    color: 'rgba(255,215,0,0.7)',
+    flexShrink: 1,
+    color: c.gold,
     fontSize: 12,
     fontWeight: '900',
-    letterSpacing: 3,
+    letterSpacing: 0.7,
     textTransform: 'uppercase',
   },
   rankItem: {
@@ -390,7 +407,7 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
   },
   rankPos: {
-    color: 'rgba(255,255,255,0.4)',
+    color: c.muted,
     fontWeight: '900',
     fontSize: 14,
     width: 24,
@@ -408,7 +425,7 @@ const styles = StyleSheet.create({
     fontWeight: '900',
   },
   rankPts: {
-    color: 'rgba(255,255,255,0.3)',
+    color: c.muted,
     fontSize: 10,
     letterSpacing: 1,
   },
@@ -416,10 +433,10 @@ const styles = StyleSheet.create({
   // VERSÍCULO
   verseCard: {
     width: '100%',
-    backgroundColor: 'rgba(255,255,255,0.04)',
+    backgroundColor: c.surface,
     borderRadius: 20,
     borderWidth: 1,
-    borderColor: 'rgba(255,215,0,0.12)',
+    borderColor: '#2B3C55',
     padding: 18,
     marginBottom: 24,
   },
@@ -430,7 +447,7 @@ const styles = StyleSheet.create({
     fontStyle: 'italic',
   },
   verseRef: {
-    color: '#ffd700',
+    color: c.gold,
     fontSize: 12,
     fontWeight: '900',
     marginTop: 10,
@@ -440,10 +457,10 @@ const styles = StyleSheet.create({
   // REVISÃO FINAL
   reviewCard: {
     width: '100%',
-    backgroundColor: 'rgba(255,255,255,0.04)',
+    backgroundColor: c.surface,
     borderRadius: 24,
     borderWidth: 1,
-    borderColor: 'rgba(255,215,0,0.12)',
+    borderColor: '#2B3C55',
     padding: 20,
     marginBottom: 24,
   },
@@ -459,7 +476,7 @@ const styles = StyleSheet.create({
     marginBottom: 6,
   },
   reviewAnswer: {
-    color: '#4caf50',
+    color: c.mint,
     fontSize: 14,
     fontWeight: '900',
   },
@@ -470,25 +487,27 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
     width: '100%',
-    backgroundColor: '#ffd700',
+    backgroundColor: c.gold,
     paddingVertical: 20,
     borderRadius: 16,
     borderBottomWidth: 5,
-    borderBottomColor: '#b8860b',
-    elevation: 12,
-    shadowColor: '#ffd700',
+    borderBottomColor: c.goldDark,
+    elevation: 3,
+    shadowColor: c.gold,
     shadowOffset: { width: 0, height: 4 },
-    shadowOpacity: 0.4,
+    shadowOpacity: 0.12,
     shadowRadius: 10,
     marginBottom: 24,
   },
   btnTxt: {
-    color: '#001a33',
+    color: c.background,
     fontSize: 20,
     fontWeight: '900',
-    letterSpacing: 3,
+    letterSpacing: 0.7,
     textTransform: 'uppercase',
   },
+  homeBtn: { minHeight: 48, padding: 14, marginBottom: 14 },
+  homeText: { color: c.text, fontSize: 16, fontWeight: '600' },
   footerTxt: {
     color: 'rgba(255,255,255,0.25)',
     fontSize: 12,

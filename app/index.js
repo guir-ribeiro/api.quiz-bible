@@ -1,341 +1,130 @@
-import { View, Text, TouchableOpacity, StyleSheet, Animated, Easing, ScrollView } from 'react-native';
+import { View, Text, Pressable, StyleSheet, ScrollView, AppState } from 'react-native';
 import { useRouter, useFocusEffect } from 'expo-router';
-import { useEffect, useRef, useState, useCallback } from 'react';
+import { useState, useCallback } from 'react';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { FontAwesome5, MaterialCommunityIcons } from '@expo/vector-icons';
+import { MaterialCommunityIcons as Icon } from '@expo/vector-icons';
+import { LinearGradient } from 'expo-linear-gradient';
 import { getDailyQuestions, DAILY_QUESTION_COUNT } from '../constants/dailyChallenge';
 import { useDailyVerseNotification } from '../hooks/useDailyVerseNotification';
 import { loadProgress, getDisplayStreak, isDailyDone } from '../constants/progress';
+import { colors as c } from '../constants/theme';
 
 export default function Home() {
   const router = useRouter();
   const insets = useSafeAreaInsets();
-
   useDailyVerseNotification();
-
   const [progress, setProgress] = useState(null);
   const streak = progress ? getDisplayStreak(progress) : 0;
   const dailyDone = progress ? isDailyDone(progress) : false;
 
-  // Recarrega sempre que a tela volta ao foco (ex: ao terminar uma partida)
-  useFocusEffect(
-    useCallback(() => {
-      let alive = true;
-      loadProgress().then((p) => { if (alive) setProgress(p); });
-      return () => { alive = false; };
-    }, [])
-  );
+  useFocusEffect(useCallback(() => {
+    let alive = true;
+    const refresh = () => loadProgress().then((p) => { if (alive) setProgress(p); });
+    refresh();
+    const subscription = AppState.addEventListener('change', (state) => { if (state === 'active') refresh(); });
+    const timer = setInterval(refresh, 60000);
+    return () => { alive = false; subscription.remove(); clearInterval(timer); };
+  }, []));
 
-  const startDailyChallenge = () => {
-    const teams = [{ id: 0, name: 'Você', score: 0 }];
-    router.push({
-      pathname: '/game',
-      params: {
-        teams: JSON.stringify(teams),
-        questions: JSON.stringify(getDailyQuestions()),
-        daily: '1',
-      },
-    });
-  };
-
-  const pulse = useRef(new Animated.Value(1)).current;
-  const glow = useRef(new Animated.Value(0)).current;
-
-  useEffect(() => {
-    Animated.loop(
-      Animated.sequence([
-        Animated.timing(pulse, { toValue: 1.06, duration: 800, easing: Easing.inOut(Easing.ease), useNativeDriver: true }),
-        Animated.timing(pulse, { toValue: 1, duration: 800, easing: Easing.inOut(Easing.ease), useNativeDriver: true }),
-      ])
-    ).start();
-
-    Animated.loop(
-      Animated.sequence([
-        Animated.timing(glow, { toValue: 1, duration: 1500, useNativeDriver: true }),
-        Animated.timing(glow, { toValue: 0, duration: 1500, useNativeDriver: true }),
-      ])
-    ).start();
-  }, []);
-
-  const glowOpacity = glow.interpolate({ inputRange: [0, 1], outputRange: [0.7, 1] });
+  const startDaily = () => router.push({ pathname: '/game', params: {
+    teams: JSON.stringify([{ id: 0, name: 'Você', score: 0 }]),
+    questions: JSON.stringify(getDailyQuestions()), daily: '1',
+  } });
 
   return (
-    <View style={styles.container}>
-    <ScrollView
-      style={styles.container}
-      contentContainerStyle={[
-        styles.scrollContent,
-        { paddingTop: insets.top + 20, paddingBottom: insets.bottom + 64 },
-      ]}
-      showsVerticalScrollIndicator={false}
-    >
-
-      {/* Estrelas decorativas */}
-      <View style={styles.starsRow}>
-        {[...Array(5)].map((_, i) => (
-          <FontAwesome5 key={i} name="star" size={10} color="#ffd700" style={{ opacity: 0.3 + i * 0.1, marginHorizontal: 8 }} />
-        ))}
-      </View>
-
-      {/* Logo */}
-      <View style={styles.logoContainer}>
-        <View style={styles.glowRing} />
-        <View style={styles.logoCircle}>
-          <MaterialCommunityIcons name="sword-cross" size={90} color="#ffd700" />
-          <FontAwesome5 name="bible" size={32} color="#fff" style={{ marginTop: -10 }} />
-        </View>
-      </View>
-
-      {/* Título */}
-      <Animated.View style={{ opacity: glowOpacity, alignItems: 'center' }}>
-        <Text style={styles.titleDuelo}>DUELO</Text>
-        <View style={styles.titleBanner}>
-          <FontAwesome5 name="star" size={10} color="#fff" style={{ marginRight: 8 }} />
-          <Text style={styles.titleBiblico}>BÍBLICO</Text>
-          <FontAwesome5 name="star" size={10} color="#fff" style={{ marginLeft: 8 }} />
-        </View>
-      </Animated.View>
-
-      <Text style={styles.sub}>Desafie sua família com perguntas da Palavra!</Text>
-
-      {/* Divisor */}
-      <View style={styles.divider}>
-        <View style={styles.dividerLine} />
-        <FontAwesome5 name="cross" size={12} color="#ffd700" style={{ marginHorizontal: 10 }} />
-        <View style={styles.dividerLine} />
-      </View>
-
-      {/* Botão */}
-      <Animated.View style={[styles.btnWrapper, { transform: [{ scale: pulse }] }]}>
-        <TouchableOpacity style={styles.btn} onPress={() => router.push('/setup')} activeOpacity={0.85}>
-          <MaterialCommunityIcons name="sword-cross" size={24} color="#001a33" style={{ marginRight: 10 }} />
-          <Text style={styles.btnTxt}>INICIAR BATALHA</Text>
-        </TouchableOpacity>
-      </Animated.View>
-
-      {/* Desafio do Dia — a sequência vive dentro dele, para deixar claro
-          que é este botão (e não a batalha livre) que mantém o streak. */}
-      <TouchableOpacity
-        style={[styles.dailyBtn, dailyDone && styles.dailyBtnDone]}
-        onPress={startDailyChallenge}
-        activeOpacity={0.85}
+    <View style={s.screen}>
+      <ScrollView
+        showsVerticalScrollIndicator={false}
+        contentContainerStyle={[s.content, {
+          paddingTop: insets.top + 32,
+          paddingBottom: insets.bottom + 24,
+        }]}
       >
-        <MaterialCommunityIcons
-          name={dailyDone ? 'check-circle' : 'calendar-star'}
-          size={22}
-          color={dailyDone ? '#4caf50' : '#ffd700'}
-          style={{ marginRight: 10 }}
-        />
-        <View style={{ flex: 1 }}>
-          <Text style={[styles.dailyBtnTxt, dailyDone && styles.dailyBtnTxtDone]}>
-            {dailyDone ? 'DESAFIO CONCLUÍDO' : 'DESAFIO DO DIA'}
-          </Text>
-          <Text style={styles.dailyBtnSub}>
-            {dailyDone
-              ? 'Volte amanhã para o próximo'
-              : `${DAILY_QUESTION_COUNT} perguntas • novas a cada dia`}
-          </Text>
-        </View>
-
-        {progress && (
-          <View style={styles.streakInline}>
-            <MaterialCommunityIcons
-              name="fire"
-              size={15}
-              color={streak > 0 ? '#ff9800' : 'rgba(255,152,0,0.4)'}
-            />
-            <Text style={[styles.streakInlineTxt, streak === 0 && styles.streakInlineTxtOff]}>
-              {streak > 0 ? streak : '–'}
-            </Text>
+        <View style={s.main}>
+          <View style={s.identity}>
+            <View accessible={false} accessibilityElementsHidden importantForAccessibility="no-hide-descendants" style={s.emblemRing}>
+              <LinearGradient colors={['#243B57', '#14223A']} style={s.emblem}>
+                <Icon name="sword-cross" size={58} color={c.gold} />
+                <Icon name="book-open-page-variant-outline" size={25} color={c.text} />
+              </LinearGradient>
+            </View>
+            <Text accessibilityRole="header" style={s.title}>Duelo<Text style={s.titleAccent}>{'\n'}Bíblico</Text></Text>
+            <Text style={s.subtitle}>Conheça a Palavra.{'\n'}Desafie quem você ama.</Text>
           </View>
-        )}
-      </TouchableOpacity>
 
-    </ScrollView>
+          <View style={s.actions}>
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel="Iniciar batalha"
+              accessibilityHint="Escolha entre jogar sozinho ou em grupo"
+              onPress={() => router.push('/setup')}
+              style={({ pressed }) => [s.primary, pressed && s.pressed]}
+            >
+              <Icon name="sword-cross" size={23} color={c.background} />
+              <Text style={s.primaryText}>Iniciar batalha</Text>
+              <Icon name="arrow-right" size={21} color={c.background} />
+            </Pressable>
+            <Text style={s.modeHint}>Jogue sozinho ou em grupo</Text>
 
-    {/* Rodapé fixo no rodapé da tela, fora do fluxo rolável */}
-    <Text style={[styles.footerTxt, { bottom: insets.bottom + 18 }]}>
-      ✝ Que a sabedoria seja sua espada ✝
-    </Text>
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel={dailyDone ? 'Desafio do dia concluído. Jogar novamente' : 'Desafio do dia'}
+              onPress={startDaily}
+              style={({ pressed }) => [s.daily, pressed && s.pressed]}
+            >
+              <Icon name={dailyDone ? 'check-circle-outline' : 'calendar-star'} size={25} color={dailyDone ? c.mint : c.gold} />
+              <View style={s.dailyCopy}>
+                <Text style={s.dailyTitle}>Desafio do dia</Text>
+                <Text style={s.dailyDescription}>{dailyDone ? 'Concluído hoje · Jogar de novo' : `${DAILY_QUESTION_COUNT} perguntas novas a cada dia`}</Text>
+              </View>
+              <Icon name="chevron-right" size={22} color={c.muted} />
+            </Pressable>
+            {streak > 0 && (
+              <View accessible accessibilityLabel={`${streak} ${streak === 1 ? 'dia seguido' : 'dias seguidos'} no desafio diário`} style={s.streak}>
+                <Icon name="fire" size={16} color={c.gold} />
+                <Text style={s.streakText}>{streak} {streak === 1 ? 'dia seguido' : 'dias seguidos'}</Text>
+              </View>
+            )}
+          </View>
+        </View>
+        <Text style={s.footer}>Que a sabedoria seja sua espada.</Text>
+        <View style={s.legalLinks}>
+          <Pressable accessibilityRole="link" onPress={() => router.push('/privacy')}>
+            <Text style={s.legalText}>Privacidade</Text>
+          </Pressable>
+          <Text style={s.legalDivider}>·</Text>
+          <Pressable accessibilityRole="link" onPress={() => router.push('/support')}>
+            <Text style={s.legalText}>Suporte</Text>
+          </Pressable>
+        </View>
+      </ScrollView>
     </View>
   );
 }
 
-const styles = StyleSheet.create({
-  container: {
-    flex: 1,
-    backgroundColor: '#001a33',
-  },
-  scrollContent: {
-    alignItems: 'center',
-    justifyContent: 'center',
-    flexGrow: 1,
-    paddingHorizontal: 30,
-  },
-  starsRow: {
-    flexDirection: 'row',
-    marginBottom: 20,
-  },
-  logoContainer: {
-    alignItems: 'center',
-    justifyContent: 'center',
-    marginBottom: 30,
-    position: 'relative',
-  },
-  glowRing: {
-    position: 'absolute',
-    width: 170,
-    height: 170,
-    borderRadius: 85,
-    backgroundColor: 'rgba(255, 215, 0, 0.06)',
-    borderWidth: 1,
-    borderColor: 'rgba(255, 215, 0, 0.15)',
-  },
-  logoCircle: {
-    width: 150,
-    height: 150,
-    borderRadius: 75,
-    backgroundColor: '#00122a',
-    borderWidth: 3,
-    borderColor: '#ffd700',
-    alignItems: 'center',
-    justifyContent: 'center',
-    elevation: 20,
-    shadowColor: '#ffd700',
-    shadowOffset: { width: 0, height: 0 },
-    shadowOpacity: 0.6,
-    shadowRadius: 20,
-  },
-  titleDuelo: {
-    fontSize: 72,
-    color: '#ffd700',
-    fontWeight: '900',
-    letterSpacing: 8,
-    textShadowColor: 'rgba(255, 215, 0, 0.4)',
-    textShadowOffset: { width: 0, height: 0 },
-    textShadowRadius: 20,
-    lineHeight: 78,
-  },
-  titleBanner: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    backgroundColor: '#1a3a6a',
-    paddingHorizontal: 24,
-    paddingVertical: 8,
-    borderRadius: 6,
-    borderWidth: 1,
-    borderColor: 'rgba(255,255,255,0.2)',
-    marginTop: 4,
-    marginBottom: 16,
-  },
-  titleBiblico: {
-    fontSize: 28,
-    color: '#fff',
-    fontWeight: '900',
-    letterSpacing: 6,
-  },
-  sub: {
-    fontSize: 15,
-    color: 'rgba(255,255,255,0.7)',
-    textAlign: 'center',
-    letterSpacing: 0.5,
-    lineHeight: 22,
-    marginBottom: 20,
-  },
-  divider: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    width: '80%',
-    marginBottom: 30,
-  },
-  dividerLine: {
-    flex: 1,
-    height: 1,
-    backgroundColor: 'rgba(255, 215, 0, 0.3)',
-  },
-  btnWrapper: {
-    width: '100%',
-    marginBottom: 30,
-  },
-  btn: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'center',
-    backgroundColor: '#ffd700',
-    paddingVertical: 20,
-    borderRadius: 14,
-    borderBottomWidth: 5,
-    borderBottomColor: '#b8860b',
-    elevation: 12,
-    shadowColor: '#ffd700',
-    shadowOffset: { width: 0, height: 4 },
-    shadowOpacity: 0.5,
-    shadowRadius: 10,
-  },
-  btnTxt: {
-    color: '#001a33',
-    fontSize: 22,
-    fontWeight: '900',
-    textTransform: 'uppercase',
-    letterSpacing: 3,
-  },
-  streakInline: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 4,
-    backgroundColor: 'rgba(255,152,0,0.12)',
-    borderWidth: 1,
-    borderColor: 'rgba(255,152,0,0.3)',
-    paddingHorizontal: 10,
-    paddingVertical: 5,
-    borderRadius: 20,
-    marginLeft: 10,
-  },
-  streakInlineTxt: {
-    color: '#ff9800',
-    fontWeight: '900',
-    fontSize: 14,
-  },
-  streakInlineTxtOff: {
-    color: 'rgba(255,152,0,0.45)',
-  },
-  dailyBtn: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'center',
-    width: '100%',
-    backgroundColor: 'rgba(255,215,0,0.08)',
-    borderWidth: 1,
-    borderColor: 'rgba(255,215,0,0.35)',
-    paddingVertical: 16,
-    paddingHorizontal: 16,
-    borderRadius: 14,
-    marginBottom: 26,
-  },
-  dailyBtnDone: {
-    backgroundColor: 'rgba(76,175,80,0.08)',
-    borderColor: 'rgba(76,175,80,0.35)',
-  },
-  dailyBtnTxt: {
-    color: '#ffd700',
-    fontSize: 15,
-    fontWeight: '900',
-    letterSpacing: 2,
-  },
-  dailyBtnTxtDone: {
-    color: '#4caf50',
-  },
-  dailyBtnSub: {
-    color: 'rgba(255,255,255,0.45)',
-    fontSize: 11,
-    marginTop: 2,
-  },
-  footerTxt: {
-    color: 'rgba(255,255,255,0.3)',
-    fontSize: 12,
-    letterSpacing: 1,
-    fontStyle: 'italic',
-    position: 'absolute',
-    alignSelf: 'center',
-  },
+const s = StyleSheet.create({
+  screen: { flex: 1, backgroundColor: c.background },
+  content: { flexGrow: 1, paddingHorizontal: 28, width: '100%', maxWidth: 460, alignSelf: 'center' },
+  main: { flexGrow: 1, justifyContent: 'center', paddingVertical: 20 },
+  identity: { alignItems: 'center', marginBottom: 40 },
+  emblemRing: { padding: 9, borderRadius: 45, borderWidth: 1, borderColor: '#29364A', marginBottom: 24 },
+  emblem: { width: 112, height: 112, borderRadius: 36, alignItems: 'center', justifyContent: 'center', gap: 2 },
+  title: { color: c.text, fontSize: 45, lineHeight: 49, fontWeight: '800', textAlign: 'center', letterSpacing: -1.4 },
+  titleAccent: { color: c.gold },
+  subtitle: { color: c.muted, fontSize: 15, lineHeight: 23, textAlign: 'center', marginTop: 16 },
+  actions: { width: '100%' },
+  primary: { minHeight: 60, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 12, paddingHorizontal: 20, paddingVertical: 17, backgroundColor: c.gold, borderRadius: 18, borderBottomWidth: 3, borderBottomColor: c.goldDark },
+  primaryText: { flex: 1, color: c.background, fontSize: 18, fontWeight: '800', textAlign: 'center' },
+  pressed: { opacity: 0.82 },
+  modeHint: { color: c.muted, fontSize: 12, textAlign: 'center', marginTop: 11, marginBottom: 26 },
+  daily: { flexDirection: 'row', alignItems: 'center', gap: 13, minHeight: 82, padding: 17, backgroundColor: c.surface, borderRadius: 18, borderWidth: 1, borderColor: c.border },
+  dailyCopy: { flex: 1 },
+  dailyTitle: { color: c.text, fontSize: 15, fontWeight: '700', marginBottom: 5 },
+  dailyDescription: { color: c.muted, fontSize: 12, lineHeight: 18 },
+  streak: { flexDirection: 'row', justifyContent: 'center', alignItems: 'center', gap: 5, marginTop: 14 },
+  streakText: { color: c.muted, fontSize: 12 },
+  footer: { color: c.muted, fontSize: 11, lineHeight: 17, textAlign: 'center', paddingTop: 24 },
+  legalLinks: { flexDirection: 'row', justifyContent: 'center', alignItems: 'center', gap: 12, paddingTop: 10 },
+  legalText: { color: c.muted, fontSize: 11, textDecorationLine: 'underline' },
+  legalDivider: { color: c.muted, fontSize: 11 },
 });

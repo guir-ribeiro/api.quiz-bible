@@ -2,7 +2,8 @@
   "expo": {
     "name": "Duelo Bíblico",
     "slug": "biblia-quiz",
-    "version": "1.1.0",
+    "owner": "guiribeiro118",
+    "version": "1.2.0",
     "orientation": "portrait",
     "icon": "./assets/images/appicon.png",
     "scheme": "duelobiblico",
@@ -10,8 +11,11 @@
     "newArchEnabled": true,
     "ios": {
       "supportsTablet": true,
-      "icon": "./assets/images/appicon.png",
-      "bundleIdentifier": "com.guiribeiro.bibliaquiz"
+      "icon": "./assets/images/appicon-ios.png",
+      "bundleIdentifier": "com.guiribeiro.bibliaquiz",
+      "infoPlist": {
+        "ITSAppUsesNonExemptEncryption": false
+      }
     },
     "android": {
       "adaptiveIcon": {
@@ -44,10 +48,11 @@
         "react-native-google-mobile-ads",
         {
           "androidAppId": "ca-app-pub-6614144876074379~9503377153",
-          "iosAppId": "ca-app-pub-6614144876074379~9503377153"
+          "iosAppId": "ca-app-pub-6614144876074379~8258724348"
         }
       ],
-      "expo-audio"
+      "expo-audio",
+      "./plugins/withoutPushEntitlement.js"
     ],
     "experiments": {
       "typedRoutes": true,

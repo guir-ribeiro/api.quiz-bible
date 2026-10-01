@@ -1,41 +1,30 @@
-import { useRouter } from 'expo-router';
+import { colors as c, page } from '../constants/theme';
+import { useRouter, useLocalSearchParams } from 'expo-router';
 import { useState } from 'react';
 import {
   View, Text, TextInput, TouchableOpacity,
-  StyleSheet, ScrollView, Alert
+  StyleSheet, ScrollView, Alert, KeyboardAvoidingView, Platform
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { FontAwesome5, MaterialCommunityIcons } from '@expo/vector-icons';
-import { isExpoGo } from '../constants/env';
-import StreakBadge from '../components/StreakBadge';
+import AdBanner from '../components/AdBanner';
 import { questions } from './questions';
 
-// No Expo Go o módulo nativo de ads não existe — evita importar a lib nesse caso.
-let BannerAd, BannerAdSize, TestIds;
-if (!isExpoGo) {
-  ({ BannerAd, BannerAdSize, TestIds } = require('react-native-google-mobile-ads'));
-}
-
-const BANNER_ID = isExpoGo
-  ? null
-  : __DEV__
-  ? TestIds.BANNER
-  // Bloco "Duelo biblico - faixa" (formato Banner no AdMob).
-  : 'ca-app-pub-6614144876074379/1172852187';
-
 const DIFFICULTY_CONFIG = {
-  easy:   { label: 'Fácil',   icon: 'shield',       color: '#4caf50', pts: '10 pts' },
+  easy:   { label: 'Fácil',   icon: 'shield',       color: c.mint, pts: '10 pts' },
   medium: { label: 'Médio',   icon: 'shield-half',  color: '#ff9800', pts: '20 pts' },
-  hard:   { label: 'Difícil', icon: 'shield-cross', color: '#f44336', pts: '30 pts' },
+  hard:   { label: 'Difícil', icon: 'shield-cross', color: c.danger, pts: '30 pts' },
 };
 
 export default function Setup() {
   const router = useRouter();
   const insets = useSafeAreaInsets();
 
-  const [mode, setMode] = useState('solo'); // 'solo' | 'duo'
-  const [teamCountInput, setTeamCountInput] = useState('1');
-  const [teamNames, setTeamNames] = useState(['']);
+  const { mode: requestedMode } = useLocalSearchParams();
+  const initialMode = requestedMode === 'duo' ? 'duo' : 'solo';
+  const [mode, setMode] = useState(initialMode); // 'solo' | 'duo'
+  const [teamCountInput, setTeamCountInput] = useState(initialMode === 'duo' ? '2' : '1');
+  const [teamNames, setTeamNames] = useState(initialMode === 'duo' ? ['', ''] : ['']);
   const [level, setLevel] = useState('easy');
   const [questionCount, setQuestionCount] = useState('10');
 
@@ -81,16 +70,16 @@ export default function Setup() {
   };
 
   return (
-    <View style={[styles.wrapper, { paddingBottom: insets.bottom }]}>
+    <KeyboardAvoidingView style={[styles.wrapper, { paddingBottom: insets.bottom }]} behavior={Platform.OS === 'ios' ? 'padding' : undefined} keyboardVerticalOffset={insets.top + 44}>
 
-      <ScrollView contentContainerStyle={styles.container} showsVerticalScrollIndicator={false}>
+      <ScrollView contentContainerStyle={styles.container} showsVerticalScrollIndicator={false} keyboardShouldPersistTaps="handled" keyboardDismissMode="on-drag" automaticallyAdjustKeyboardInsets={false}>
 
         {/* Header */}
         <View style={styles.headerSection}>
           <MaterialCommunityIcons name="sword-cross" size={40} color="#ffd700" />
-          <Text style={styles.title}>Configurar{'\n'}Batalha</Text>
-          <Text style={styles.subtitle}>Escolha suas regras de combate</Text>
-          <StreakBadge style={{ marginTop: 12 }} />
+          <Text style={styles.title}>Prepare seu duelo</Text>
+          <Text style={styles.subtitle}>Escolha como você quer jogar hoje.</Text>
+
         </View>
 
         {/* Modo de Jogo — solo primeiro: é o caminho mais comum
@@ -98,17 +87,17 @@ export default function Setup() {
         <View style={styles.modeRow}>
           <TouchableOpacity
             style={[styles.modeChip, mode === 'solo' && styles.modeChipActive]}
-            onPress={() => selectMode('solo')}
+            onPress={() => selectMode('solo')} accessibilityRole="radio" accessibilityState={{ checked: mode === 'solo', selected: mode === 'solo' }}
           >
-            <FontAwesome5 name="user" size={16} color={mode === 'solo' ? '#001a33' : 'rgba(255,255,255,0.5)'} />
-            <Text style={[styles.modeChipTxt, mode === 'solo' && styles.modeChipTxtActive]}>MODO SOLO</Text>
+            <FontAwesome5 name="user" size={16} color={mode === 'solo' ? c.background : c.muted} />
+            <Text style={[styles.modeChipTxt, mode === 'solo' && styles.modeChipTxtActive]}>Solo</Text>
           </TouchableOpacity>
           <TouchableOpacity
             style={[styles.modeChip, mode === 'duo' && styles.modeChipActive]}
-            onPress={() => selectMode('duo')}
+            onPress={() => selectMode('duo')} accessibilityRole="radio" accessibilityState={{ checked: mode === 'duo', selected: mode === 'duo' }}
           >
-            <FontAwesome5 name="users" size={16} color={mode === 'duo' ? '#001a33' : 'rgba(255,255,255,0.5)'} />
-            <Text style={[styles.modeChipTxt, mode === 'duo' && styles.modeChipTxtActive]}>DUELO EM GRUPO</Text>
+            <FontAwesome5 name="users" size={16} color={mode === 'duo' ? c.background : c.muted} />
+            <Text style={[styles.modeChipTxt, mode === 'duo' && styles.modeChipTxtActive]}>Em grupo</Text>
           </TouchableOpacity>
         </View>
 
@@ -119,35 +108,58 @@ export default function Setup() {
             <Text style={styles.cardTitle}>{mode === 'solo' ? 'JOGADOR' : 'TIMES'}</Text>
           </View>
 
+          <Text style={styles.presetsLabel}>Quantidade de perguntas</Text>
+          <View style={styles.presets}>
+            {[5, 10, 20].map((count) => (
+              <TouchableOpacity
+                key={count}
+                accessibilityRole="radio"
+                accessibilityLabel={`${count} perguntas`}
+                accessibilityState={{ checked: questionCount === String(count), selected: questionCount === String(count) }}
+                onPress={() => setQuestionCount(String(count))}
+                style={[styles.preset, questionCount === String(count) && styles.presetActive]}
+              >
+                <Text style={styles.presetText}>{count}</Text>
+              </TouchableOpacity>
+            ))}
+          </View>
+
           <View style={styles.rowTwo}>
             {mode === 'duo' && (
               <View style={styles.half}>
-                <Text style={styles.label}>Nº de Times</Text>
+                <Text style={styles.label}>Times (2 a 8)</Text>
                 <TextInput
                   style={styles.input}
+                  accessibilityLabel="Número de times, entre 2 e 8"
+                  onBlur={() => setTeamCountInput(String(teamNames.length))}
+                  maxLength={2}
                   value={teamCountInput}
                   keyboardType="numeric"
                   onChangeText={(text) => {
                     const only = text.replace(/[^0-9]/g, '');
                     setTeamCountInput(only);
-                    const count = Math.max(2, parseInt(only || 2));
-                    setTeamNames(Array(count).fill(''));
+                    const count = Math.min(8, Math.max(2, parseInt(only || 2)));
+                    setTeamNames((names) => Array.from({ length: count }, (_, i) => names[i] || ''));
+                    if (Number(only) > 8) setTeamCountInput('8');
                   }}
-                  placeholderTextColor="#555"
+                  placeholderTextColor={c.muted}
                 />
               </View>
             )}
             <View style={mode === 'duo' ? styles.half : { flex: 1 }}>
-              <Text style={styles.label}>Nº de Perguntas</Text>
+              <Text style={styles.label}>Perguntas</Text>
               <TextInput
                 style={styles.input}
+                accessibilityLabel="Número de perguntas"
+                maxLength={3}
                 value={questionCount}
                 keyboardType="numeric"
                 onChangeText={(text) => setQuestionCount(text.replace(/[^0-9]/g, ''))}
-                placeholderTextColor="#555"
+                placeholderTextColor={c.muted}
               />
             </View>
           </View>
+
 
           {teamNames.map((_, i) => (
             <View key={i} style={styles.teamInputWrapper}>
@@ -157,11 +169,13 @@ export default function Setup() {
               <TextInput
                 style={styles.teamInput}
                 placeholder={mode === 'solo' ? 'Seu nome (opcional)' : `Nome do Time ${i + 1}`}
+                accessibilityLabel={mode === 'solo' ? 'Seu nome' : `Nome do time ${i + 1}`}
+                maxLength={32}
                 value={teamNames[i]}
                 onChangeText={(t) => setTeamName(i, t)}
-                placeholderTextColor="#555"
+                placeholderTextColor={c.muted}
               />
-              <FontAwesome5 name="shield-alt" size={16} color="rgba(255,215,0,0.3)" />
+              <FontAwesome5 name="shield-alt" size={16} color="rgba(245,199,107,0.3)" />
             </View>
           ))}
         </View>
@@ -181,12 +195,12 @@ export default function Setup() {
                   styles.diffChip,
                   level === k && { borderColor: cfg.color, backgroundColor: cfg.color + '22' },
                 ]}
-                onPress={() => setLevel(k)}
+                onPress={() => setLevel(k)} accessibilityRole="radio" accessibilityState={{ checked: level === k, selected: level === k }} accessibilityLabel={`${cfg.label}, ${cfg.pts} por acerto`}
               >
                 <MaterialCommunityIcons
                   name={cfg.icon}
                   size={28}
-                  color={level === k ? cfg.color : 'rgba(255,255,255,0.3)'}
+                  color={level === k ? cfg.color : c.muted}
                 />
                 <Text style={[styles.diffLabel, level === k && { color: cfg.color }]}>
                   {cfg.label}
@@ -203,57 +217,48 @@ export default function Setup() {
         </View>
 
         {/* Botão Iniciar */}
-        <TouchableOpacity style={styles.startBtn} onPress={start} activeOpacity={0.85}>
+        <Text style={styles.ruleHint}>20 segundos por pergunta · A última vale o dobro</Text>
+        <TouchableOpacity accessibilityRole="button" style={styles.startBtn} onPress={start} activeOpacity={0.85}>
           <MaterialCommunityIcons name="sword-cross" size={26} color="#001a33" style={{ marginRight: 12 }} />
-          <Text style={styles.startTxt}>INICIAR BATALHA</Text>
+          <Text style={styles.startTxt}>Começar duelo</Text>
         </TouchableOpacity>
 
       </ScrollView>
 
-      {/* Banner (desligado no Expo Go, onde o módulo nativo não existe) */}
-      {!isExpoGo && (
-        <View style={styles.bannerContainer}>
-          <BannerAd
-            unitId={BANNER_ID}
-            size={BannerAdSize.ANCHORED_ADAPTIVE_BANNER}
-            requestOptions={{ requestNonPersonalizedAdsOnly: true }}
-          />
-        </View>
-      )}
-
-    </View>
+      <AdBanner />
+    </KeyboardAvoidingView>
   );
 }
 
 const styles = StyleSheet.create({
   wrapper: {
     flex: 1,
-    backgroundColor: '#001a33',
+    backgroundColor: c.background,
   },
   container: {
+    ...page,
     padding: 20,
     paddingBottom: 20,
   },
   headerSection: {
     alignItems: 'center',
-    paddingVertical: 24,
+    paddingVertical: 16,
     marginBottom: 8,
   },
   title: {
-    fontSize: 36,
-    color: '#ffd700',
+    fontSize: 30,
+    color: c.gold,
     fontWeight: '900',
     textAlign: 'center',
-    textTransform: 'uppercase',
-    letterSpacing: 3,
+    letterSpacing: -0.6,
     marginTop: 10,
-    lineHeight: 42,
-    textShadowColor: 'rgba(255,215,0,0.3)',
+    lineHeight: 38,
+    textShadowColor: 'rgba(245,199,107,0.3)',
     textShadowOffset: { width: 0, height: 0 },
-    textShadowRadius: 10,
+    textShadowRadius: 0,
   },
   subtitle: {
-    color: 'rgba(255,255,255,0.5)',
+    color: c.muted,
     fontSize: 13,
     letterSpacing: 1,
     marginTop: 6,
@@ -276,21 +281,21 @@ const styles = StyleSheet.create({
     backgroundColor: 'rgba(255,255,255,0.03)',
   },
   modeChipActive: {
-    backgroundColor: '#ffd700',
-    borderColor: '#ffd700',
+    backgroundColor: c.gold,
+    borderColor: c.gold,
   },
   modeChipTxt: {
-    color: 'rgba(255,255,255,0.5)',
+    color: c.muted,
     fontWeight: '900',
     fontSize: 12,
     letterSpacing: 1,
   },
-  modeChipTxtActive: { color: '#001a33' },
+  modeChipTxtActive: { color: c.background },
   card: {
-    backgroundColor: 'rgba(255,255,255,0.04)',
+    backgroundColor: c.surface,
     borderRadius: 20,
     borderWidth: 1,
-    borderColor: 'rgba(255,215,0,0.15)',
+    borderColor: '#2B3C55',
     padding: 20,
     marginBottom: 16,
   },
@@ -301,10 +306,10 @@ const styles = StyleSheet.create({
     gap: 8,
   },
   cardTitle: {
-    color: '#ffd700',
+    color: c.gold,
     fontWeight: '900',
     fontSize: 13,
-    letterSpacing: 3,
+    letterSpacing: 0.7,
   },
   rowTwo: {
     flexDirection: 'row',
@@ -314,7 +319,7 @@ const styles = StyleSheet.create({
   half: { flex: 1 },
   label: {
     fontSize: 11,
-    color: 'rgba(255,215,0,0.7)',
+    color: c.gold,
     fontWeight: 'bold',
     textTransform: 'uppercase',
     letterSpacing: 1,
@@ -325,7 +330,7 @@ const styles = StyleSheet.create({
     padding: 14,
     borderRadius: 12,
     borderWidth: 1,
-    borderColor: 'rgba(255,215,0,0.2)',
+    borderColor: '#36506C',
     fontSize: 16,
     color: '#fff',
     fontWeight: 'bold',
@@ -337,7 +342,7 @@ const styles = StyleSheet.create({
     backgroundColor: 'rgba(255,255,255,0.06)',
     borderRadius: 12,
     borderWidth: 1,
-    borderColor: 'rgba(255,215,0,0.15)',
+    borderColor: '#2B3C55',
     paddingHorizontal: 12,
     marginBottom: 10,
   },
@@ -345,13 +350,13 @@ const styles = StyleSheet.create({
     width: 28,
     height: 28,
     borderRadius: 14,
-    backgroundColor: '#ffd700',
+    backgroundColor: c.gold,
     alignItems: 'center',
     justifyContent: 'center',
     marginRight: 10,
   },
   teamBadgeTxt: {
-    color: '#001a33',
+    color: c.background,
     fontWeight: '900',
     fontSize: 13,
   },
@@ -376,7 +381,7 @@ const styles = StyleSheet.create({
     position: 'relative',
   },
   diffLabel: {
-    color: 'rgba(255,255,255,0.5)',
+    color: c.muted,
     fontWeight: '900',
     fontSize: 12,
     textTransform: 'uppercase',
@@ -384,10 +389,10 @@ const styles = StyleSheet.create({
     letterSpacing: 1,
   },
   diffPts: {
-    color: 'rgba(255,255,255,0.2)',
+    color: c.muted,
     fontSize: 10,
     marginTop: 2,
-    opacity: 0.7,
+    opacity: 1,
   },
   diffActiveDot: {
     position: 'absolute',
@@ -403,24 +408,29 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     marginTop: 8,
     marginBottom: 10,
-    backgroundColor: '#ffd700',
+    backgroundColor: c.gold,
     paddingVertical: 20,
     borderRadius: 16,
     borderBottomWidth: 5,
-    borderBottomColor: '#b8860b',
-    elevation: 12,
-    shadowColor: '#ffd700',
+    borderBottomColor: c.goldDark,
+    elevation: 3,
+    shadowColor: c.gold,
     shadowOffset: { width: 0, height: 4 },
-    shadowOpacity: 0.4,
+    shadowOpacity: 0.12,
     shadowRadius: 10,
   },
   startTxt: {
-    color: '#001a33',
-    fontSize: 20,
+    color: c.background,
+    fontSize: 17,
     fontWeight: '900',
-    textTransform: 'uppercase',
-    letterSpacing: 3,
+    letterSpacing: -0.6,
   },
+  presetsLabel: { color: c.muted, fontSize: 13, textAlign: 'center', marginBottom: 10 },
+  presets: { flexDirection: 'row', justifyContent: 'center', gap: 8, width: '100%', maxWidth: 360, alignSelf: 'center', marginBottom: 18 },
+  preset: { flex: 1, minWidth: 0, minHeight: 48, paddingHorizontal: 4, paddingVertical: 10, alignItems: 'center', justifyContent: 'center', borderRadius: 12, borderWidth: 1, borderColor: c.border },
+  presetActive: { borderColor: c.gold, backgroundColor: '#302D28' },
+  presetText: { color: c.text, fontSize: 17, fontWeight: '700', textAlign: 'center' },
+  ruleHint: { color: c.muted, fontSize: 12, textAlign: 'center', marginVertical: 12 },
   bannerContainer: {
     alignItems: 'center',
     backgroundColor: 'transparent',

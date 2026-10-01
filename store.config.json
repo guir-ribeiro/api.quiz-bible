@@ -1,0 +1,51 @@
+{
+  "configVersion": 0,
+  "apple": {
+    "version": "1.2.0",
+    "release": {
+      "automaticRelease": false
+    },
+    "copyright": "2026 GR Servicos Empresariais e Tecnologia Ltda",
+    "categories": [["GAMES", "GAMES_TRIVIA"], "EDUCATION"],
+    "info": {
+      "pt-BR": {
+        "title": "Duelo Bíblico",
+        "subtitle": "Quiz bíblico para jogar junto",
+        "promoText": "Desafie seus conhecimentos da Bíblia, jogue com amigos e descubra um versículo para cada dia.",
+        "description": "Conheça a Palavra de um jeito leve e divertido com o Duelo Bíblico. Responda perguntas sobre personagens, histórias e ensinamentos da Bíblia, sozinho ou com outras pessoas no mesmo aparelho.\n\nESCOLHA SEU DESAFIO\n• Jogue sozinho ou em grupo.\n• Escolha partidas de 5, 10 ou 20 perguntas.\n• Acompanhe a pontuação e veja as respostas ao fim do duelo.\n\nVOLTE TODOS OS DIAS\n• Faça o Desafio do Dia com uma seleção diária de perguntas.\n• Mantenha sua sequência de dias jogados.\n• Leia o versículo do dia e compartilhe uma imagem com quem você ama.\n\nNão é preciso criar uma conta. Seu progresso no desafio diário fica salvo no próprio aparelho. O app é gratuito e exibe anúncios.",
+        "keywords": ["bíblia", "quiz", "perguntas", "desafio", "versículos", "jogo bíblico", "trivia"],
+        "supportUrl": "https://guiribeiro118-biblia-quiz.expo.app/support",
+        "privacyPolicyUrl": "https://guiribeiro118-biblia-quiz.expo.app/privacy"
+      }
+    },
+    "advisory": {
+      "ageRatingOverride": "NONE",
+      "alcoholTobaccoOrDrugUseOrReferences": "NONE",
+      "contests": "NONE",
+      "gambling": false,
+      "gamblingSimulated": "NONE",
+      "horrorOrFearThemes": "NONE",
+      "kidsAgeBand": null,
+      "koreaAgeRatingOverride": "NONE",
+      "lootBox": false,
+      "matureOrSuggestiveThemes": "NONE",
+      "medicalOrTreatmentInformation": "NONE",
+      "profanityOrCrudeHumor": "NONE",
+      "sexualContentGraphicAndNudity": "NONE",
+      "sexualContentOrNudity": "NONE",
+      "unrestrictedWebAccess": false,
+      "violenceCartoonOrFantasy": "NONE",
+      "violenceRealistic": "NONE",
+      "violenceRealisticProlongedGraphicOrSadistic": "NONE",
+      "advertising": true,
+      "ageAssurance": false,
+      "ageRatingOverrideV2": "NONE",
+      "developerAgeRatingInfoUrl": null,
+      "gunsOrOtherWeapons": "NONE",
+      "healthOrWellnessTopics": false,
+      "messagingAndChat": false,
+      "parentalControls": false,
+      "userGeneratedContent": false
+    }
+  }
+}

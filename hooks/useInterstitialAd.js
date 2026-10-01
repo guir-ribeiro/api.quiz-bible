@@ -18,7 +18,7 @@ const AD_UNIT_ID = isExpoGo
   // anúncio quando o formato pedido difere do formato do bloco.
   : Platform.select({
       android: 'ca-app-pub-6614144876074379/4509461961',
-      ios: 'ca-app-pub-6614144876074379/4509461961',
+      ios: 'ca-app-pub-6614144876074379/8386716854',
     });
 
 // ✅ Singleton global — uma única instância para todo o app
