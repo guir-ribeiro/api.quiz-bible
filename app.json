@@ -9,12 +9,17 @@
     "scheme": "duelobiblico",
     "userInterfaceStyle": "automatic",
     "newArchEnabled": true,
+    "locales": {
+      "pt-BR": "./locales/pt-BR.json"
+    },
     "ios": {
       "supportsTablet": true,
       "icon": "./assets/images/appicon-ios.png",
       "bundleIdentifier": "com.guiribeiro.bibliaquiz",
       "infoPlist": {
-        "ITSAppUsesNonExemptEncryption": false
+        "ITSAppUsesNonExemptEncryption": false,
+        "CFBundleDevelopmentRegion": "pt-BR",
+        "CFBundleLocalizations": ["pt-BR"]
       }
     },
     "android": {

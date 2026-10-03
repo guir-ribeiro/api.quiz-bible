@@ -42,3 +42,17 @@ for (const completed of [0, 1, 3, 7, 14, 29, 30, 60]) {
 }
 assert.equal(getAchievements(EMPTY_PROGRESS).some((a) => a.unlocked), false);
 console.log('Progress checks passed: first completion, replay, perfect score, streak, reset, persistent achievements, milestones.');
+
+const { isNewerVersion, getPendingUpdate } = load('constants/appUpdate.js');
+assert.equal(isNewerVersion('1.3.0', '1.2.0'), true);
+assert.equal(isNewerVersion('1.10.0', '1.9.9'), true, 'Numeric, not string, comparison');
+assert.equal(isNewerVersion('1.2.0', '1.2.0'), false);
+assert.equal(isNewerVersion('1.2', '1.2.0'), false);
+assert.equal(isNewerVersion('1.1.9', '1.2.0'), false);
+assert.equal(isNewerVersion('abc', '1.2.0'), false);
+const manifest = { ios: { latest: '1.3.0' }, android: { latest: '1.2.0' } };
+assert.equal(getPendingUpdate(manifest, 'ios', '1.2.0', null), '1.3.0');
+assert.equal(getPendingUpdate(manifest, 'ios', '1.2.0', '1.3.0'), null, 'Dismissed version is not offered again');
+assert.equal(getPendingUpdate(manifest, 'android', '1.2.0', null), null);
+assert.equal(getPendingUpdate({}, 'ios', '1.2.0', null), null);
+console.log('appUpdate ok');

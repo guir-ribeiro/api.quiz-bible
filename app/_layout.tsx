@@ -6,9 +6,11 @@ import { StatusBar } from 'expo-status-bar';
 import { useEffect } from 'react';
 import { Platform } from 'react-native';
 import { isExpoGo } from '../constants/env';
+import { useUpdatePrompt } from '../hooks/useUpdatePrompt';
 
 export default function RootLayout() {
   const router = useRouter();
+  useUpdatePrompt();
 
   useEffect(() => {
     if (isExpoGo || Platform.OS === 'web') return undefined;
