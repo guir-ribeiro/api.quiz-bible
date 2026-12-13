@@ -33,3 +33,50 @@ export function buildDailyShareText({ dayKey, results, streak = 0 }) {
   lines.push('', 'Hoje as perguntas são as mesmas para todo mundo. Consegue fazer melhor?', DOWNLOAD_URL);
   return lines.join('\n');
 }
+
+// Partida livre sozinho: as perguntas foram sorteadas, então o convite é
+// para jogar, não para comparar as mesmas perguntas.
+export function buildSoloShareText({ hits, total }) {
+  const headline = total > 0 && hits === total
+    ? `Gabaritei ${total} de ${total} perguntas bíblicas! 🏆`
+    : `Acertei ${hits} de ${total} perguntas bíblicas.`;
+  return [
+    'Duelo Bíblico 📖',
+    headline,
+    '',
+    'Quanto você acerta? Baixe grátis e jogue:',
+    DOWNLOAD_URL,
+  ].join('\n');
+}
+
+const MEDALS = ['🥇', '🥈', '🥉'];
+
+// Posição de cada time no placar já ordenado; empatados dividem a posição
+// (50, 50, 30 → 1º, 1º, 3º). Retorna índices a partir de 0.
+export function rankPositions(ranking) {
+  return ranking.map((team) => ranking.findIndex((t) => t.score === team.score));
+}
+
+// Partida em grupo: o placar é o que as famílias gostam de postar.
+// `ranking` já vem ordenado do maior para o menor placar.
+export function buildGroupShareText({ ranking }) {
+  const [first, second] = ranking;
+  const tie = second && second.score === first.score;
+  const positions = rankPositions(ranking);
+  const lines = [
+    tie ? '🤝 Deu empate no Duelo Bíblico!' : `🏆 ${first.name} venceu o Duelo Bíblico!`,
+    '',
+    ...ranking.map((team, i) => `${MEDALS[positions[i]] ?? `${positions[i] + 1}º`} ${team.name} — ${team.score} pts`),
+    '',
+    'Quiz bíblico para jogar em família, grátis:',
+    DOWNLOAD_URL,
+  ];
+  return lines.join('\n');
+}
+
+// Título do cartão de Stories do grupo: [linha creme, linha dourada].
+export function groupHeadline(ranking) {
+  const [first, second] = ranking;
+  if (second && second.score === first.score) return ['Deu empate', 'no duelo!'];
+  return [first.name, 'venceu o duelo!'];
+}

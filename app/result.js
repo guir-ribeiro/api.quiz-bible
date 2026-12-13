@@ -1,8 +1,10 @@
 import { useReducedMotion } from '../hooks/useReducedMotion';
 import { colors as c, page } from '../constants/theme';
-import { useLocalSearchParams, useRouter } from 'expo-router';
-import { useState, useEffect, useRef } from 'react';
-import { View, Text, TouchableOpacity, StyleSheet, ScrollView, Animated, Easing, Share, Alert } from 'react-native';
+import { Redirect, useLocalSearchParams, useRouter } from 'expo-router';
+import { useState, useEffect, useMemo, useRef } from 'react';
+import { View, Text, TouchableOpacity, StyleSheet, ScrollView, Animated, Easing, Share, Alert, Platform } from 'react-native';
+import * as Sharing from 'expo-sharing';
+import { captureRef } from 'react-native-view-shot';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { FontAwesome5, MaterialCommunityIcons } from '@expo/vector-icons';
 import * as Haptics from 'expo-haptics';
@@ -11,8 +13,11 @@ import { saveDailyCompletion } from '../constants/progress';
 import { scheduleAllNotifications } from '../hooks/useDailyVerseNotification';
 import { getVerseOfTheDay } from '../constants/verses';
 import StreakBadge from '../components/StreakBadge';
-import { buildDailyShareText, parseResults } from '../constants/share';
+import { buildDailyShareText, buildGroupShareText, buildSoloShareText, parseResults, rankPositions } from '../constants/share';
+import { parseJsonParam } from '../constants/params';
+import ResultStoryCard from '../components/ResultStoryCard';
 
+const OTHER_PLACE = { color: c.muted, borderColor: '#333', icon: 'circle', size: 14 };
 const MEDALS = [
   { color: c.gold, borderColor: c.goldDark, icon: 'crown',  size: 26 },
   { color: '#c0c0c0', borderColor: '#888',    icon: 'medal',  size: 22 },
@@ -26,10 +31,16 @@ export default function Result() {
   const { showAd } = useInterstitialAd();
   const [streak, setStreak] = useState(null);
 
-  const sorted = JSON.parse(t).sort((a, b) => b.score - a.score);
-  const winner = sorted[0];
+  const sorted = useMemo(
+    () => [...parseJsonParam(t, [])].sort((a, b) => b.score - a.score),
+    [t],
+  );
+  const missedQuestions = useMemo(() => parseJsonParam(m, []), [m]);
+  const winner = sorted[0] ?? { score: 0 };
   const isSolo = sorted.length === 1;
-  const missedQuestions = m ? JSON.parse(m) : [];
+  // Empate no topo: ninguém é coroado sozinho.
+  const leaders = sorted.filter((team) => team.score === winner.score);
+  const isTie = !isSolo && leaders.length > 1;
 
   // No solo, toda pergunta não acertada cai na lista de "missed",
   // então o número de acertos é o total menos essas.
@@ -52,7 +63,7 @@ export default function Result() {
 
   // Registra a conclusão do Desafio do Dia (só ele conta pra sequência)
   useEffect(() => {
-    if (!daily) return;
+    if (!daily || sorted.length === 0) return;
     let alive = true;
     saveDailyCompletion({ hits, score: winner.score }).then((p) => {
       if (!alive || !p) return;
@@ -62,7 +73,7 @@ export default function Result() {
       scheduleAllNotifications();
     });
     return () => { alive = false; };
-  }, [daily, hits, winner.score]);
+  }, [daily, hits, winner.score, sorted.length]);
 
   useEffect(() => {
     if (reducedMotion) {
@@ -91,20 +102,55 @@ export default function Result() {
 
   useEffect(() => { Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success); }, []);
 
-  const restart = () => showAd(() => router.replace('/setup'));
+  // dismissTo volta pela pilha em vez de empilhar telas novas: o "voltar"
+  // do Android depois disso não cai numa partida já encerrada.
+  const goHome = () => router.dismissTo('/');
+  const restart = () => showAd(() => { router.dismissTo('/'); router.push('/setup'); });
 
-  // Só o Desafio do Dia é compartilhável: são as mesmas perguntas para
-  // todo mundo, então quem recebe pode jogar e comparar.
-  const dailyResults = daily ? parseResults(results) : [];
-  const canShare = dailyResults.length > 0;
+  // Três jeitos de compartilhar, cada um com sua mensagem:
+  //  - Desafio do Dia: mesmas perguntas para todo mundo → "consegue mais?"
+  //  - Partida livre sozinho: perguntas sorteadas → "quanto você acerta?"
+  //  - Partida em grupo: o placar da família
+  const shareVariant = daily ? 'daily' : isSolo ? 'solo' : 'group';
+  const answerGrid = parseResults(results);
+  const ranking = sorted.map(({ name, score }) => ({ name, score }));
+  const positions = rankPositions(ranking);
+  const canShare = shareVariant !== 'daily' || answerGrid.length > 0;
+  const shareLabel = { daily: 'Desafiar alguém', solo: 'Compartilhar resultado', group: 'Compartilhar placar' }[shareVariant];
   const shareResult = async () => {
-    const message = buildDailyShareText({ dayKey: day, results: dailyResults, streak: streak ?? 0 });
+    const message =
+      shareVariant === 'daily' ? buildDailyShareText({ dayKey: day, results: answerGrid, streak: streak ?? 0 })
+      : shareVariant === 'solo' ? buildSoloShareText({ hits, total: totalQuestions })
+      : buildGroupShareText({ ranking });
     try {
       await Share.share({ message });
     } catch {
       Alert.alert('Não foi possível compartilhar', 'Tente novamente em alguns instantes.');
     }
   };
+
+  // Imagem 9:16 para os Stories. O cartão fica renderizado fora da tela e
+  // é capturado em 1080×1920, como o cartão do versículo (app/verse.js).
+  // Na web não há captura nem compartilhamento de arquivo, então o botão some.
+  const storyRef = useRef(null);
+  const [storyBusy, setStoryBusy] = useState(false);
+  const canShareStory = canShare && Platform.OS !== 'web';
+  const shareStory = async () => {
+    if (storyBusy) return;
+    setStoryBusy(true);
+    try {
+      if (!(await Sharing.isAvailableAsync())) throw new Error('sharing unavailable');
+      const uri = await captureRef(storyRef, { format: 'png', quality: 1, result: 'tmpfile', width: 1080, height: 1920 });
+      await Sharing.shareAsync(uri, { mimeType: 'image/png', dialogTitle: 'Postar nos Stories' });
+    } catch (error) {
+      if (error?.message !== 'User did not share') Alert.alert('Não foi possível criar a imagem', 'Tente novamente em alguns instantes.');
+    } finally {
+      setStoryBusy(false);
+    }
+  };
+
+  // Aberta sem partida (link direto, página recarregada na web).
+  if (sorted.length === 0) return <Redirect href="/" />;
 
   return (
     <View style={[styles.container, { paddingTop: insets.top }]}>
@@ -158,8 +204,10 @@ export default function Result() {
             </>
           ) : (
             <>
-              <Text style={styles.championLabel}>★  GRANDE CAMPEÃO  ★</Text>
-              <Text style={styles.winnerName}>{winner.name}</Text>
+              <Text style={styles.championLabel}>{isTie ? '★  EMPATE NO TOPO  ★' : '★  GRANDE CAMPEÃO  ★'}</Text>
+              <Text style={styles.winnerName} numberOfLines={2} adjustsFontSizeToFit>
+                {leaders.map((team) => team.name).join(' e ')}
+              </Text>
 
               <View style={styles.pointsBadge}>
                 <MaterialCommunityIcons name="sword-cross" size={16} color="#ffd700" style={{ marginRight: 6 }} />
@@ -173,15 +221,43 @@ export default function Result() {
           <Animated.View style={{ width: '100%', opacity: fadeAnim }}>
             <TouchableOpacity
               accessibilityRole="button"
-              accessibilityLabel="Compartilhar resultado do Desafio do Dia"
+              accessibilityLabel={shareLabel}
               style={styles.shareBtn}
               onPress={shareResult}
               activeOpacity={0.85}
             >
               <MaterialCommunityIcons name="share-variant" size={20} color={c.gold} style={{ marginRight: 10 }} />
-              <Text style={styles.shareTxt}>Desafiar alguém</Text>
+              <Text style={styles.shareTxt}>{shareLabel}</Text>
             </TouchableOpacity>
+            {canShareStory && (
+              <TouchableOpacity
+                accessibilityRole="button"
+                accessibilityLabel="Criar imagem do resultado para os Stories"
+                style={styles.storyBtn}
+                onPress={shareStory}
+                activeOpacity={0.7}
+              >
+                <MaterialCommunityIcons name="image-outline" size={18} color={c.text} style={{ marginRight: 8 }} />
+                <Text style={styles.storyTxt}>{storyBusy ? 'Preparando imagem…' : 'Imagem para os Stories'}</Text>
+              </TouchableOpacity>
+            )}
           </Animated.View>
+        )}
+
+        {/* Cartão dos Stories: fora da tela, só existe para ser capturado */}
+        {canShareStory && (
+          <View pointerEvents="none" style={styles.offscreen} accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
+            <ResultStoryCard
+              ref={storyRef}
+              variant={shareVariant}
+              dayKey={day}
+              results={answerGrid}
+              streak={streak ?? 0}
+              hits={hits}
+              total={totalQuestions}
+              ranking={ranking}
+            />
+          </View>
         )}
 
         {/* Ranking */}
@@ -193,18 +269,21 @@ export default function Result() {
             </View>
 
             {sorted.map((team, index) => {
-              const medal = MEDALS[index] || { color: c.muted, borderColor: '#333', icon: 'circle', size: 14 };
+              // Empatados dividem a posição (e a medalha).
+              const position = positions[index];
+              const medal = MEDALS[position] || OTHER_PLACE;
+              const isTop = position === 0;
               return (
                 <View key={team.id} style={styles.rankItem}>
                   <View style={[styles.rankMedal, { backgroundColor: medal.color + '22', borderColor: medal.borderColor }]}>
                     <FontAwesome5 name={medal.icon} size={medal.size} color={medal.color} />
                   </View>
-                  <Text style={[styles.rankPos, index === 0 && { color: c.gold }]}>{index + 1}º</Text>
-                  <Text style={[styles.rankName, index === 0 && { color: '#fff', fontWeight: '900' }]} numberOfLines={1}>
+                  <Text style={[styles.rankPos, isTop && { color: c.gold }]}>{position + 1}º</Text>
+                  <Text style={[styles.rankName, isTop && { color: '#fff', fontWeight: '900' }]} numberOfLines={1}>
                     {team.name}
                   </Text>
                   <View style={styles.rankScoreBadge}>
-                    <Text style={[styles.rankScore, index === 0 && { color: c.gold }]}>{team.score}</Text>
+                    <Text style={[styles.rankScore, isTop && { color: c.gold }]}>{team.score}</Text>
                     <Text style={styles.rankPts}>pts</Text>
                   </View>
                 </View>
@@ -245,7 +324,7 @@ export default function Result() {
           <Text style={styles.btnTxt}>Jogar novamente</Text>
         </TouchableOpacity>
 
-        <TouchableOpacity accessibilityRole="button" onPress={() => router.replace('/')} style={styles.homeBtn}><Text style={styles.homeText}>Voltar ao início</Text></TouchableOpacity>
+        <TouchableOpacity accessibilityRole="button" onPress={goHome} style={styles.homeBtn}><Text style={styles.homeText}>Voltar ao início</Text></TouchableOpacity>
 
         <Text style={styles.footerTxt}>✝ Que a sabedoria seja sua espada ✝</Text>
 
@@ -544,9 +623,12 @@ const styles = StyleSheet.create({
     borderRadius: 16,
     borderWidth: 2,
     borderColor: c.gold,
-    marginBottom: 24,
+    marginBottom: 10,
   },
   shareTxt: { color: c.gold, fontSize: 17, fontWeight: '900', letterSpacing: 0.5 },
+  storyBtn: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', minHeight: 48, marginBottom: 20 },
+  storyTxt: { color: c.text, fontSize: 15, fontWeight: '700' },
+  offscreen: { position: 'absolute', left: -10000, top: 0 },
   homeBtn: { minHeight: 48, padding: 14, marginBottom: 14 },
   homeText: { color: c.text, fontSize: 16, fontWeight: '600' },
   footerTxt: {

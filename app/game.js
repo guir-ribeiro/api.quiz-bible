@@ -1,229 +1,72 @@
-import { useReducedMotion } from '../hooks/useReducedMotion';
-import { colors as c, page } from '../constants/theme';
-import { useLocalSearchParams, useRouter } from 'expo-router';
-import { useState, useEffect, useRef } from 'react';
-import {
-  View, Text, TouchableOpacity, StyleSheet,
-  Modal, Animated, Easing, ScrollView
-} from 'react-native';
+import { useEffect, useRef, useState } from 'react';
+import { Animated, BackHandler, Easing, Platform, ScrollView, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
+import { Redirect, useLocalSearchParams, useRouter } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Ionicons, MaterialCommunityIcons, FontAwesome5 } from '@expo/vector-icons';
 import * as Haptics from 'expo-haptics';
-import { useInterstitialAd } from '../hooks/useInterstitialAd';
+import { colors as c, page } from '../constants/theme';
+import { shuffle } from '../constants/random';
+import { parseJsonParam } from '../constants/params';
+import { preloadInterstitialAd } from '../hooks/useInterstitialAd';
+import { useReducedMotion } from '../hooks/useReducedMotion';
 import { useSounds } from '../hooks/useSounds';
+import FeedbackModal from '../components/game/FeedbackModal';
+import QuitModal from '../components/game/QuitModal';
+import TimerDisplay from '../components/game/TimerDisplay';
 
-const TIME = 20;
-const points = { easy: 10, medium: 20, hard: 30 };
+const TURN_SECONDS = 20;
+const POINTS_BY_DIFFICULTY = { easy: 10, medium: 20, hard: 30 };
+const DIFFICULTY_LABELS = { easy: 'Fácil', medium: 'Médio', hard: 'Difícil' };
+const DIFFICULTY_COLORS = { easy: c.mint, medium: '#ff9800', hard: c.danger };
 const OPTION_LETTERS = ['A', 'B', 'C', 'D'];
-const DIFF_COLORS = { easy: c.mint, medium: '#ff9800', hard: c.danger };
-const FEEDBACK_BG = { correct: '#1a4a1a', wrong: '#4a1a1a', timeout: '#4a2e00', skip: '#2a2a2a' };
-const FEEDBACK_BORDER = { correct: c.mint, wrong: c.danger, timeout: '#ff9800', skip: '#888' };
+const LAST_QUESTION_MULTIPLIER = 2;
 
-// Multiplicador por nº de tentativas: 100% → 75% → 50%
+// Quem erra passa a vez; cada roubo vale menos: 100% → 75% → 50%.
 const STEAL_MULTIPLIERS = [1, 0.75, 0.5];
+const MAX_STEALS = STEAL_MULTIPLIERS.length - 1;
 
-// ── Feedback Modal ───────────────────────────────────────────────
-const FeedbackModal = ({ visible, type, pts, teamName, isSolo }) => {
-  const reducedMotion = useReducedMotion();
-  const anim = useRef(new Animated.Value(0)).current;
-  const scaleAnim = useRef(new Animated.Value(0.5)).current;
+// Quanto tempo o aviso de acerto/erro fica na tela antes de seguir.
+const FEEDBACK_MS = 2500;
+const SKIP_FEEDBACK_MS = 2000;
 
-  useEffect(() => {
-    if (reducedMotion) { anim.setValue(1); scaleAnim.setValue(1); return; }
-    if (visible) {
-      Animated.parallel([
-        Animated.spring(anim, { toValue: 1, tension: 50, friction: 7, useNativeDriver: true }),
-        Animated.spring(scaleAnim, { toValue: 1, tension: 60, friction: 8, useNativeDriver: true }),
-      ]).start();
-    } else {
-      anim.setValue(0);
-      scaleAnim.setValue(0.5);
-    }
-    return () => { anim.stopAnimation(); scaleAnim.stopAnimation(); };
-  }, [visible, reducedMotion, anim, scaleAnim]);
-
-  if (!visible) return null;
-
-  const configs = {
-    correct: {
-      icon: <Ionicons name="checkmark-circle" size={90} color="#4caf50" />,
-      title: 'CORRETO!',
-      message: `+${pts} pontos para\n${teamName}`,
-    },
-    wrong: {
-      icon: <Ionicons name="close-circle" size={90} color="#f44336" />,
-      title: 'QUASE LÁ!',
-      message: isSolo ? 'Cada pergunta é uma chance de aprender.' : 'O próximo time pode roubar a vez…',
-    },
-    timeout: {
-      icon: <MaterialCommunityIcons name="timer-off" size={90} color="#ff9800" />,
-      title: 'TEMPO ESGOTADO!',
-      message: isSolo ? 'Respire. A próxima é uma nova chance.' : 'Passando para o próximo time…',
-    },
-    skip: {
-      icon: <MaterialCommunityIcons name="skip-next-circle" size={90} color="#888" />,
-      title: 'VAMOS APRENDER',
-      message: 'Esta pergunta estará na revisão ao final.',
-    },
-  };
-
-  const cfg = configs[type] || configs.correct;
-  const translateY = anim.interpolate({ inputRange: [0, 1], outputRange: [400, 0] });
-
-  return (
-    <Modal transparent visible={visible} animationType="fade">
-      <View style={modal.overlay}>
-        <Animated.View style={[
-          modal.content,
-          {
-            backgroundColor: FEEDBACK_BG[type],
-            borderColor: FEEDBACK_BORDER[type],
-            transform: [{ translateY }, { scale: scaleAnim }],
-          },
-        ]}>
-          {cfg.icon}
-          <Text style={modal.title}>{cfg.title}</Text>
-          <Text style={modal.message}>{cfg.message}</Text>
-        </Animated.View>
-      </View>
-    </Modal>
-  );
-};
-
-const QuitModal = ({ visible, onContinue, onQuit }) => {
-  if (!visible) return null;
-  return (
-    <View style={quitModal.overlay} accessibilityViewIsModal>
-      <View style={quitModal.content}>
-        <View style={quitModal.iconWrap}>
-          <Ionicons name="exit-outline" size={28} color={c.gold} />
-        </View>
-        <Text style={quitModal.title}>Sair da partida?</Text>
-        <Text style={quitModal.message}>Seu progresso desta partida será perdido.</Text>
-        <TouchableOpacity accessibilityRole="button" onPress={onQuit} style={quitModal.quitButton}>
-          <Text style={quitModal.quitText}>Sair da partida</Text>
-        </TouchableOpacity>
-        <TouchableOpacity accessibilityRole="button" onPress={onContinue} style={quitModal.continueButton}>
-          <Text style={quitModal.continueText}>Continuar jogando</Text>
-        </TouchableOpacity>
-      </View>
-    </View>
-  );
-};
-
-const quitModal = StyleSheet.create({
-  overlay: { position: 'absolute', zIndex: 20, elevation: 20, top: 0, right: 0, bottom: 0, left: 0, backgroundColor: 'rgba(3, 9, 18, 0.78)', alignItems: 'center', justifyContent: 'center', padding: 24 },
-  content: { width: '100%', maxWidth: 360, padding: 24, borderRadius: 24, backgroundColor: c.surface, borderWidth: 1, borderColor: c.border, alignItems: 'center' },
-  iconWrap: { width: 56, height: 56, borderRadius: 18, backgroundColor: '#302B25', alignItems: 'center', justifyContent: 'center', marginBottom: 14 },
-  title: { color: c.text, fontSize: 22, fontWeight: '800', textAlign: 'center' },
-  message: { color: c.muted, fontSize: 14, lineHeight: 21, textAlign: 'center', marginTop: 8, marginBottom: 22 },
-  quitButton: { width: '100%', minHeight: 48, borderRadius: 14, backgroundColor: c.danger, alignItems: 'center', justifyContent: 'center' },
-  quitText: { color: c.background, fontSize: 15, fontWeight: '800' },
-  continueButton: { width: '100%', minHeight: 48, alignItems: 'center', justifyContent: 'center', marginTop: 6 },
-  continueText: { color: c.muted, fontSize: 15, fontWeight: '700' },
-});
-
-const modal = StyleSheet.create({
-  overlay: {
-    flex: 1,
-    backgroundColor: 'rgba(0,0,0,0.85)',
-    justifyContent: 'center',
-    alignItems: 'center',
-  },
-  content: {
-    width: '88%',
-    borderRadius: 28,
-    padding: 40,
-    alignItems: 'center',
-    borderWidth: 2,
-  },
-  title: {
-    fontSize: 28,
-    color: '#fff',
-    fontWeight: '900',
-    marginTop: 16,
-    letterSpacing: 0,
-    textAlign: 'center',
-  },
-  message: {
-    fontSize: 17,
-    color: 'rgba(255,255,255,0.85)',
-    marginTop: 10,
-    textAlign: 'center',
-    lineHeight: 24,
-  },
-});
-
-// ── Timer ────────────────────────────────────────────────────────
-const TimerDisplay = ({ time, play }) => {
-  const reducedMotion = useReducedMotion();
-  const color = time > 10 ? c.gold : time > 5 ? '#ff9800' : c.danger;
-  const scaleAnim = useRef(new Animated.Value(1)).current;
-
-  useEffect(() => {
-    if (time <= 5 && time > 0) {
-      Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
-      play?.('tick');
-      if (reducedMotion) return;
-      Animated.sequence([
-        Animated.timing(scaleAnim, { toValue: 1.2, duration: 100, useNativeDriver: true }),
-        Animated.timing(scaleAnim, { toValue: 1, duration: 100, useNativeDriver: true }),
-      ]).start();
-    }
-    return () => scaleAnim.stopAnimation();
-  }, [time, play, scaleAnim, reducedMotion]);
-
-  return (
-    <Animated.View style={[timerSt.circle, { borderColor: color, transform: [{ scale: scaleAnim }] }]}>
-      <Text style={[timerSt.number, { color }]}>{time}</Text>
-      <Text style={timerSt.label}>SEG</Text>
-    </Animated.View>
-  );
-};
-
-const timerSt = StyleSheet.create({
-  circle: {
-    width: 76,
-    height: 76,
-    borderRadius: 38,
-    borderWidth: 4,
-    alignItems: 'center',
-    justifyContent: 'center',
-    backgroundColor: 'rgba(0,0,0,0.4)',
-  },
-  number: { fontSize: 30, fontWeight: '900', lineHeight: 34 },
-  label: { fontSize: 9, color: '#aaa', letterSpacing: 1 },
-});
-
-// ── Game Screen ──────────────────────────────────────────────────
 export default function Game() {
-  useInterstitialAd();
   const { play } = useSounds();
-
   const router = useRouter();
   const insets = useSafeAreaInsets();
-  const { teams: t, questions: q, daily, day } = useLocalSearchParams();
+  const reducedMotion = useReducedMotion();
+  const { teams: teamsParam, questions: questionsParam, daily, day } = useLocalSearchParams();
 
-  const initialTeams = t ? JSON.parse(t).sort(() => 0.5 - Math.random()) : [];
-  const qs = q ? JSON.parse(q) : [];
-
-  const [teams, setTeams] = useState(initialTeams);
+  // Os parâmetros são lidos uma vez só: a ordem dos times é sorteada no
+  // início e não pode mudar a cada renderização.
+  const [qs] = useState(() => parseJsonParam(questionsParam, []));
+  const [teams, setTeams] = useState(() => shuffle(parseJsonParam(teamsParam, [])));
   const [questionIndex, setQuestionIndex] = useState(0);
-  const [originalTeam, setOriginalTeam] = useState(0);   // quem começou a pergunta
-  const [currentTeam, setCurrentTeam] = useState(0);     // quem responde agora
-  const [stealCount, setStealCount] = useState(0);       // 0 = original, 1 = 1º roubo, 2 = 2º roubo
-  const [time, setTime] = useState(TIME);
+  const [originalTeam, setOriginalTeam] = useState(0); // quem começou a pergunta
+  const [currentTeam, setCurrentTeam] = useState(0);   // quem responde agora
+  const [stealCount, setStealCount] = useState(0);     // 0 = original, 1 = 1º roubo, 2 = 2º roubo
+  const [time, setTime] = useState(TURN_SECONDS);
   const [answered, setAnswered] = useState(false);
   const [modalVisible, setModalVisible] = useState(false);
   const [feedbackType, setFeedbackType] = useState(null);
   const [gainedPoints, setGainedPoints] = useState(0);
   const [selectedOption, setSelectedOption] = useState(null);
-  const [quitting, setQuitting] = useState(false); // diálogo de saída aberto
-  const missedQuestionsRef = useRef([]); // perguntas que ninguém acertou (pra revisão final)
-  const resultsRef = useRef(''); // '1' acerto / '0' ninguém acertou, na ordem (grade do compartilhamento)
+  const [quitting, setQuitting] = useState(false);
 
-  const reducedMotion = useReducedMotion();
+  // Os avisos seguem para a próxima etapa depois de um setTimeout, que
+  // enxerga o estado do momento em que foi criado. Por isso o placar mais
+  // recente e o timer pendente ficam em refs.
+  const teamsRef = useRef(teams);
+  const pendingTimerRef = useRef(null);
+  const missedQuestionsRef = useRef([]); // perguntas que ninguém acertou (revisão final)
+  const resultsRef = useRef('');         // '1' acerto / '0' ninguém acertou, na ordem
+
   const cardAnim = useRef(new Animated.Value(0)).current;
+
+  useEffect(() => { preloadInterstitialAd(); }, []);
+
+  // Sair da tela (voltar, desistir) cancela o aviso pendente, senão ele
+  // ainda navegaria para o resultado depois.
+  useEffect(() => () => clearTimeout(pendingTimerRef.current), []);
 
   useEffect(() => {
     if (reducedMotion) { cardAnim.setValue(1); return; }
@@ -239,127 +82,143 @@ export default function Game() {
 
   const qCurrent = qs[questionIndex];
   const isLast = questionIndex === qs.length - 1;
-  const doubleMultiplier = isLast ? 2 : 1;
-  const diffColor = DIFF_COLORS[qCurrent?.difficulty];
+  const isSolo = teams.length === 1;
+  const diffColor = DIFFICULTY_COLORS[qCurrent?.difficulty];
+  // Sozinho não há de quem roubar; em grupo, até MAX_STEALS roubos
+  // (com 2 times a vez volta para quem começou, valendo 50%).
+  const stealsAllowed = isSolo ? 0 : MAX_STEALS;
 
-  // Pontos em disputa agora (100% → 75% → 50%, dobrados se for a última)
-  const stealMultiplier = STEAL_MULTIPLIERS[stealCount] ?? 0.5;
+  const stealMultiplier = STEAL_MULTIPLIERS[stealCount];
   const currentPoints = Math.round(
-    (points[qCurrent?.difficulty] || 0) * doubleMultiplier * stealMultiplier
+    (POINTS_BY_DIFFICULTY[qCurrent?.difficulty] || 0)
+    * (isLast ? LAST_QUESTION_MULTIPLIER : 1)
+    * stealMultiplier,
   );
 
+  const schedule = (action, delay) => {
+    clearTimeout(pendingTimerRef.current);
+    pendingTimerRef.current = setTimeout(action, delay);
+  };
 
-  const showFeedbackAndNext = (type, pts, nextAction) => {
+  const addPoints = (teamIndex, pts) => {
+    const next = teamsRef.current.map((team, i) => (i === teamIndex ? { ...team, score: team.score + pts } : team));
+    teamsRef.current = next;
+    setTeams(next);
+  };
+
+  const showFeedback = (type, pts, nextAction, delay = FEEDBACK_MS) => {
     setFeedbackType(type);
     setGainedPoints(pts);
     setAnswered(true);
     setModalVisible(true);
-    setTimeout(() => { setModalVisible(false); nextAction(); }, 2500);
+    schedule(() => { setModalVisible(false); nextAction(); }, delay);
+  };
+
+  const finishGame = () => {
+    router.replace({
+      pathname: '/result',
+      params: {
+        teams: JSON.stringify(teamsRef.current),
+        missed: JSON.stringify(missedQuestionsRef.current),
+        total: String(qs.length),
+        results: resultsRef.current,
+        ...(daily ? { daily: '1', day } : {}),
+      },
+    });
+  };
+
+  const startTurn = (teamIndex) => {
+    setCurrentTeam(teamIndex);
+    setTime(TURN_SECONDS);
+    setAnswered(false);
+    setSelectedOption(null);
+  };
+
+  const goToNextQuestion = () => {
+    if (isLast) { finishGame(); return; }
+    const nextOriginal = (originalTeam + 1) % teams.length;
+    setQuestionIndex((i) => i + 1);
+    setOriginalTeam(nextOriginal);
+    setStealCount(0);
+    startTurn(nextOriginal);
+  };
+
+  // Ninguém acertou: a pergunta vai para a revisão final.
+  const skipQuestion = () => {
+    missedQuestionsRef.current = [...missedQuestionsRef.current, qCurrent];
+    resultsRef.current += '0';
+    play('boo'); // vaia coletiva, não dirigida a um jogador
+    showFeedback('skip', 0, goToNextQuestion, SKIP_FEEDBACK_MS);
+  };
+
+  // Erro ou tempo esgotado: o próximo time rouba a vez, se ainda puder.
+  const passTurnOrSkip = () => {
+    if (stealCount >= stealsAllowed) { skipQuestion(); return; }
+    setStealCount((n) => n + 1);
+    startTurn((currentTeam + 1) % teams.length);
   };
 
   const handleTimeout = () => {
     Haptics.notificationAsync(Haptics.NotificationFeedbackType.Warning);
-    // Buzzer aqui, não vaia: a vaia fica reservada para quando ninguém acerta
-    // (senão tocaria duas vezes seguidas quando o tempo esgota e a pergunta é pulada).
+    // Buzzer aqui, não vaia: a vaia fica para quando ninguém acerta
+    // (senão tocaria duas vezes seguidas quando a pergunta é pulada).
     play('wrong');
-    showFeedbackAndNext('timeout', 0, handleWrongOrTimeout);
+    showFeedback('timeout', 0, passTurnOrSkip);
   };
 
   const answer = (idx) => {
     if (answered || modalVisible) return;
     setSelectedOption(idx);
-    const correct = idx === qCurrent.correct;
 
-    if (correct) {
+    if (idx === qCurrent.correct) {
       Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
       play('correct');
       resultsRef.current += '1';
-      setTeams((prev) => {
-        const n = [...prev];
-        n[currentTeam].score += currentPoints;
-        return n;
-      });
-      showFeedbackAndNext('correct', currentPoints, goToNextQuestion);
+      addPoints(currentTeam, currentPoints);
+      showFeedback('correct', currentPoints, goToNextQuestion);
     } else {
       Haptics.notificationAsync(Haptics.NotificationFeedbackType.Error);
       play('wrong');
-      showFeedbackAndNext('wrong', 0, handleWrongOrTimeout);
+      showFeedback('wrong', 0, passTurnOrSkip);
     }
   };
 
-  // Erro OU timeout: passa pro próximo ou pula pergunta
-  const handleWrongOrTimeout = () => {
-    // Se só tem 1 time ou já foi o 2º roubo → pula pergunta
-    if (teams.length < 2 || stealCount >= 2) {
-      showSkipAndGoNext();
-      return;
-    }
-    // Passa pro próximo time
-    setStealCount((c) => c + 1);
-    setCurrentTeam((c) => (c + 1) % teams.length);
-    setTime(TIME);
-    setAnswered(false);
-    setSelectedOption(null);
-  };
-
-  // Mostra modal de "pulada" e avança
-  const showSkipAndGoNext = () => {
-    missedQuestionsRef.current = [...missedQuestionsRef.current, qCurrent];
-    resultsRef.current += '0';
-    play('boo'); // ninguém acertou — vaia coletiva, não dirigida a um jogador
-    setFeedbackType('skip');
-    setGainedPoints(0);
-    setAnswered(true);
-    setModalVisible(true);
-    setTimeout(() => { setModalVisible(false); goToNextQuestion(); }, 2000);
-  };
-
-  const goToNextQuestion = () => {
-    if (questionIndex + 1 >= qs.length) {
-      router.replace({
-        pathname: '/result',
-        params: {
-          teams: JSON.stringify(teams),
-          missed: JSON.stringify(missedQuestionsRef.current),
-          total: String(qs.length),
-          ...(daily ? { daily: '1', day, results: resultsRef.current } : {}),
-        },
-      });
-      return;
-    }
-    const nextOriginal = (originalTeam + 1) % teams.length;
-    setQuestionIndex((i) => i + 1);
-    setOriginalTeam(nextOriginal);
-    setCurrentTeam(nextOriginal);
-    setStealCount(0);
-    setTime(TIME);
-    setAnswered(false);
-    setSelectedOption(null);
-  };
-
-  // Desistir: confirma antes, pra ninguém perder a partida por toque acidental.
-  // O cronômetro fica pausado enquanto a pessoa decide.
-  const confirmQuit = () => {
+  // Desistir pede confirmação, e o cronômetro pausa enquanto a pessoa decide.
+  const requestQuit = () => {
     if (answered || modalVisible) return;
     setQuitting(true);
   };
 
-  const timeoutHandler = useRef(handleTimeout);
-  useEffect(() => { timeoutHandler.current = handleTimeout; });
+  const quit = () => {
+    clearTimeout(pendingTimerRef.current);
+    setQuitting(false);
+    router.dismissTo('/');
+  };
+
+  // Funções recriadas a cada renderização, lidas pelos efeitos abaixo
+  // sem precisar reinstalar listener ou timer.
+  const latest = useRef({});
+  useEffect(() => { latest.current = { handleTimeout, requestQuit }; });
+
+  // O "voltar" do Android abre a confirmação em vez de sair direto.
   useEffect(() => {
-    if (!qs.length || !teams.length || answered || modalVisible || quitting) return;
-    if (time === 0) { timeoutHandler.current(); return; }
+    if (Platform.OS !== 'android') return undefined;
+    const subscription = BackHandler.addEventListener('hardwareBackPress', () => {
+      latest.current.requestQuit?.();
+      return true;
+    });
+    return () => subscription.remove();
+  }, []);
+
+  useEffect(() => {
+    if (!qs.length || answered || modalVisible || quitting) return undefined;
+    if (time === 0) { latest.current.handleTimeout(); return undefined; }
     const timer = setTimeout(() => setTime((seconds) => seconds - 1), 1000);
     return () => clearTimeout(timer);
-  }, [time, answered, modalVisible, quitting, qs.length, teams.length]);
+  }, [time, answered, modalVisible, quitting, qs.length]);
 
-  if (qs.length === 0 || teams.length === 0) {
-    return (
-      <View style={[styles.container, { paddingTop: insets.top }]}>
-        <Text style={{ color: '#fff' }}>Carregando...</Text>
-      </View>
-    );
-  }
+  // Aberta sem partida (link direto, recarregar a página na web): volta ao início.
+  if (qs.length === 0 || teams.length === 0) return <Redirect href="/" />;
 
   const cardTranslateY = cardAnim.interpolate({ inputRange: [0, 1], outputRange: [40, 0] });
 
@@ -371,13 +230,13 @@ export default function Game() {
         type={feedbackType}
         pts={gainedPoints}
         teamName={teams[currentTeam]?.name}
-        isSolo={teams.length === 1}
+        isSolo={isSolo}
       />
 
       <QuitModal
         visible={quitting}
         onContinue={() => setQuitting(false)}
-        onQuit={() => { setQuitting(false); router.replace('/'); }}
+        onQuit={quit}
       />
 
       <ScrollView contentContainerStyle={styles.gameContent} showsVerticalScrollIndicator={false}>
@@ -386,7 +245,7 @@ export default function Game() {
         <TimerDisplay time={time} play={play} />
 
         <View style={styles.turnInfo}>
-          <Text style={styles.turnLabel}>{teams.length > 1 ? 'VEZ DE' : 'JOGANDO COMO'}</Text>
+          <Text style={styles.turnLabel}>{isSolo ? 'JOGANDO COMO' : 'VEZ DE'}</Text>
           <Text style={styles.turnName} numberOfLines={1}>{teams[currentTeam]?.name}</Text>
           {stealCount > 0 && (
             <View style={styles.stealBadge}>
@@ -402,7 +261,7 @@ export default function Game() {
           <TouchableOpacity
             style={styles.quitBtn}
             accessibilityRole="button" accessibilityLabel="Sair da partida"
-            onPress={confirmQuit}
+            onPress={requestQuit}
             hitSlop={{ top: 12, bottom: 12, left: 12, right: 12 }}
           >
             <Ionicons name="close" size={16} color="rgba(255,255,255,0.5)" />
@@ -416,7 +275,9 @@ export default function Game() {
         </View>
       </View>
 
-      <View accessibilityRole="progressbar" accessibilityValue={{ min: 0, max: qs.length, now: questionIndex + 1 }} style={styles.roundTrack}><View style={[styles.roundFill, { width: `${((questionIndex + 1) / qs.length) * 100}%` }]} /></View>
+      <View accessibilityRole="progressbar" accessibilityValue={{ min: 0, max: qs.length, now: questionIndex + 1 }} style={styles.roundTrack}>
+        <View style={[styles.roundFill, { width: `${((questionIndex + 1) / qs.length) * 100}%` }]} />
+      </View>
       {/* PLACAR */}
       <View style={styles.scoreRow}>
         {teams.map((team, idx) => (
@@ -442,7 +303,7 @@ export default function Game() {
         <View style={styles.questionMeta}>
           <View style={[styles.diffBadge, { backgroundColor: diffColor + '33', borderColor: diffColor }]}>
             <Text style={[styles.diffTxt, { color: diffColor }]}>
-              {{ easy: 'Fácil', medium: 'Médio', hard: 'Difícil' }[qCurrent.difficulty]}
+              {DIFFICULTY_LABELS[qCurrent.difficulty]}
             </Text>
           </View>
 

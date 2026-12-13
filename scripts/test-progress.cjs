@@ -15,7 +15,10 @@ function load(file, dependencies = {}) {
   return exports;
 }
 const { applyDailyCompletion, EMPTY_PROGRESS, getDisplayStreak } = load('constants/progress.js', {
-  '@react-native-async-storage/async-storage': {}, './dailyChallenge': { getDayKey: () => 20260929 },
+  '@react-native-async-storage/async-storage': {}, './dailyChallenge': {
+    getDayKey: () => 20260929,
+    dayKeyToDate: (k) => { const s = String(k); return new Date(Number(s.slice(0, 4)), Number(s.slice(4, 6)) - 1, Number(s.slice(6, 8))); },
+  },
 });
 const { getAchievements, getJourney } = load('constants/achievements.js');
 let progress = applyDailyCompletion(EMPTY_PROGRESS, 20260928, { hits: 3, score: 70 });

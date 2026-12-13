@@ -1,4 +1,3 @@
-import { useEffect, useRef, useState } from 'react';
 import { Platform } from 'react-native';
 import { isExpoGo } from '../constants/env';
 
@@ -21,97 +20,86 @@ const AD_UNIT_ID = isExpoGo
       ios: 'ca-app-pub-6614144876074379/8386716854',
     });
 
-// ✅ Singleton global — uma única instância para todo o app
+// Uma única instância para o app todo.
 if (!isExpoGo) {
   interstitial = InterstitialAd.createForAdRequest(AD_UNIT_ID, {
     requestNonPersonalizedAdsOnly: true,
   });
 }
 
+// Quanto esperar por um anúncio ainda carregando antes de seguir sem ele.
+const WAIT_FOR_AD_MS = 6000;
+
 let isLoaded = false;
 let isLoading = false;
-let onFinishCallback = null; // ← callback global
+let onFinishCallback = null; // navegação pendente para depois do anúncio
+let waitTimer = null;
+
+const log = (...args) => { if (__DEV__) console.log('[anúncio]', ...args); };
+
+// Chamado ao começar a partida, para o anúncio estar pronto no fim dela.
+export function preloadInterstitialAd() {
+  loadAd();
+}
 
 function loadAd() {
-  if (isExpoGo || (isLoaded || isLoading)) return;
-  console.log('🔄 Carregando anúncio...');
+  if (isExpoGo || isLoaded || isLoading) return;
   isLoading = true;
   interstitial.load();
 }
 
+// Segue para a próxima tela (uma vez só), com ou sem anúncio.
+function finish() {
+  clearTimeout(waitTimer);
+  const cb = onFinishCallback;
+  onFinishCallback = null;
+  cb?.();
+}
+
 if (!isExpoGo) {
-  // Listeners globais (registrados uma única vez)
+  // Listeners globais, registrados uma única vez.
   interstitial.addAdEventListener(AdEventType.LOADED, () => {
-    console.log('✅ Anúncio carregado!');
     isLoaded = true;
     isLoading = false;
+    // Alguém já estava esperando este anúncio: mostra agora.
+    if (onFinishCallback) {
+      clearTimeout(waitTimer);
+      interstitial.show();
+    }
   });
 
   interstitial.addAdEventListener(AdEventType.CLOSED, () => {
-    console.log('🔒 Anúncio fechado');
     isLoaded = false;
-    isLoading = false;
-
-    const cb = onFinishCallback;
-    onFinishCallback = null;
-    cb?.(); // ← executa navegação após fechar
-
-    loadAd(); // já carrega para próxima vez
+    finish();
+    loadAd(); // já prepara o da próxima vez
   });
 
-  interstitial.addAdEventListener(AdEventType.ERROR, (e) => {
-    console.log('❌ Erro no anúncio:', e);
+  interstitial.addAdEventListener(AdEventType.ERROR, (error) => {
+    log('erro', error);
     isLoaded = false;
     isLoading = false;
-
-    const cb = onFinishCallback;
-    onFinishCallback = null;
-    cb?.(); // ← navega mesmo sem anúncio
+    finish(); // navega mesmo sem anúncio
   });
 
-  // Carrega imediatamente
   loadAd();
 }
 
 export function useInterstitialAd() {
-  const timeoutRef = useRef(null);
-
   const showAd = (onFinish) => {
-    console.log('🎯 showAd chamado, loaded:', isLoaded);
+    if (isExpoGo) { onFinish?.(); return; }
+    onFinishCallback = onFinish;
 
     if (isLoaded) {
-      // ✅ Pronto! Exibe imediatamente
-      onFinishCallback = onFinish;
       interstitial.show();
     } else if (isLoading) {
-      // ⏳ Ainda carregando — aguarda até 6s
-      console.log('⏳ Aguardando carregamento...');
-      onFinishCallback = onFinish;
-
-      timeoutRef.current = setTimeout(() => {
-        if (onFinishCallback) {
-          console.log('⏰ Timeout! Indo sem anúncio.');
-          const cb = onFinishCallback;
-          onFinishCallback = null;
-          cb?.();
-        }
-      }, 6000);
-
-      // Quando carregar dentro do timeout, exibe
-      const unsub = interstitial.addAdEventListener(AdEventType.LOADED, () => {
-        unsub();
-        clearTimeout(timeoutRef.current);
-        if (onFinishCallback) {
-          interstitial.show();
-        }
-      });
+      // O listener de LOADED mostra o anúncio se ele chegar a tempo.
+      clearTimeout(waitTimer);
+      waitTimer = setTimeout(() => { log('demorou, seguindo sem anúncio'); finish(); }, WAIT_FOR_AD_MS);
     } else {
-      // ❌ Não carregou e nem está carregando — vai direto
-      console.log('⚠️ Anúncio não disponível, navegando direto.');
       loadAd();
-      onFinish?.();
+      finish();
     }
   };
 
-  return { showAd, loaded: isLoaded };
+  return { showAd };
 }

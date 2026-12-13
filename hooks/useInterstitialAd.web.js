@@ -1,3 +1,5 @@
+export function preloadInterstitialAd() {}
+
 export function useInterstitialAd() {
-  return { showAd: (onFinish) => onFinish?.(), loaded: false };
+  return { showAd: (onFinish) => onFinish?.() };
 }

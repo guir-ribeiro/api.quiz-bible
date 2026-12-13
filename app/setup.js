@@ -9,6 +9,11 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { FontAwesome5, MaterialCommunityIcons } from '@expo/vector-icons';
 import AdBanner from '../components/AdBanner';
 import { questions } from './questions';
+import { shuffle, shuffleOptions } from '../constants/random';
+
+const MIN_TEAMS = 2;
+const MAX_TEAMS = 8;
+const QUESTION_PRESETS = [5, 10, 20];
 
 const DIFFICULTY_CONFIG = {
   easy:   { label: 'Fácil',   icon: 'shield',       color: c.mint, pts: '10 pts' },
@@ -28,39 +33,28 @@ export default function Setup() {
   const [level, setLevel] = useState('easy');
   const [questionCount, setQuestionCount] = useState('10');
 
-  const setTeamName = (i, v) => {
-    const t = [...teamNames];
-    t[i] = v;
-    setTeamNames(t);
+  const setTeamName = (index, value) => {
+    setTeamNames((names) => names.map((name, i) => (i === index ? value : name)));
   };
 
-  const selectMode = (m) => {
-    setMode(m);
-    if (m === 'solo') {
-      setTeamCountInput('1');
-      setTeamNames(['']);
-    } else {
-      setTeamCountInput('2');
-      setTeamNames(['', '']);
-    }
+  const selectMode = (nextMode) => {
+    const teamCount = nextMode === 'solo' ? 1 : MIN_TEAMS;
+    setMode(nextMode);
+    setTeamCountInput(String(teamCount));
+    setTeamNames(Array(teamCount).fill(''));
   };
 
   const start = () => {
-    const filtered = questions.filter((q) => q.difficulty === level);
-    const count = parseInt(questionCount);
-    if (!count || count <= 0) {
+    const count = Number(questionCount);
+    if (!Number.isInteger(count) || count <= 0) {
       Alert.alert('Erro', 'Digite um número válido de perguntas');
       return;
     }
-    const shuffled = [...filtered];
-    for (let i = shuffled.length - 1; i > 0; i--) {
-      const j = Math.floor(Math.random() * (i + 1));
-      [shuffled[i], shuffled[j]] = [shuffled[j], shuffled[i]];
-    }
-    const selected = shuffled.slice(0, Math.min(count, shuffled.length));
+    const pool = questions.filter((q) => q.difficulty === level);
+    const selected = shuffle(pool).slice(0, count).map((q) => shuffleOptions(q));
     const teams = teamNames.map((name, idx) => ({
       id: idx,
-      name: name || (mode === 'solo' ? 'Você' : `Time ${idx + 1}`),
+      name: name.trim() || (mode === 'solo' ? 'Você' : `Time ${idx + 1}`),
       score: 0,
     }));
     router.push({
@@ -110,7 +104,7 @@ export default function Setup() {
 
           <Text style={styles.presetsLabel}>Quantidade de perguntas</Text>
           <View style={styles.presets}>
-            {[5, 10, 20].map((count) => (
+            {QUESTION_PRESETS.map((count) => (
               <TouchableOpacity
                 key={count}
                 accessibilityRole="radio"
@@ -127,20 +121,19 @@ export default function Setup() {
           <View style={styles.rowTwo}>
             {mode === 'duo' && (
               <View style={styles.half}>
-                <Text style={styles.label}>Times (2 a 8)</Text>
+                <Text style={styles.label}>Times ({MIN_TEAMS} a {MAX_TEAMS})</Text>
                 <TextInput
                   style={styles.input}
-                  accessibilityLabel="Número de times, entre 2 e 8"
+                  accessibilityLabel={`Número de times, entre ${MIN_TEAMS} e ${MAX_TEAMS}`}
                   onBlur={() => setTeamCountInput(String(teamNames.length))}
                   maxLength={2}
                   value={teamCountInput}
                   keyboardType="numeric"
                   onChangeText={(text) => {
-                    const only = text.replace(/[^0-9]/g, '');
-                    setTeamCountInput(only);
-                    const count = Math.min(8, Math.max(2, parseInt(only || 2)));
+                    const digits = text.replace(/[^0-9]/g, '');
+                    const count = Math.min(MAX_TEAMS, Math.max(MIN_TEAMS, Number(digits) || MIN_TEAMS));
+                    setTeamCountInput(Number(digits) > MAX_TEAMS ? String(MAX_TEAMS) : digits);
                     setTeamNames((names) => Array.from({ length: count }, (_, i) => names[i] || ''));
-                    if (Number(only) > 8) setTeamCountInput('8');
                   }}
                   placeholderTextColor={c.muted}
                 />

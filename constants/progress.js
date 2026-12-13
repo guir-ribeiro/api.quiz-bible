@@ -1,7 +1,8 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
-import { getDayKey } from './dailyChallenge';
+import { dayKeyToDate, getDayKey } from './dailyChallenge';
 
 const KEY = '@duelo_biblico:progresso';
+const MS_PER_DAY = 24 * 60 * 60 * 1000;
 
 export const EMPTY_PROGRESS = {
   currentStreak: 0,   // dias seguidos fazendo o Desafio do Dia
@@ -12,17 +13,11 @@ export const EMPTY_PROGRESS = {
   bestScore: 0,       // maior pontuação num desafio
 };
 
-// Converte um dayKey (20260829) de volta pra Date, pra poder comparar dias.
-function keyToDate(key) {
-  const s = String(key);
-  return new Date(Number(s.slice(0, 4)), Number(s.slice(4, 6)) - 1, Number(s.slice(6, 8)));
-}
-
 // Quantos dias inteiros separam dois dayKeys.
 export function daysBetween(fromKey, toKey) {
-  const a = keyToDate(fromKey);
-  const b = keyToDate(toKey);
-  return Math.round((b - a) / 86400000);
+  const a = dayKeyToDate(fromKey);
+  const b = dayKeyToDate(toKey);
+  return Math.round((b - a) / MS_PER_DAY);
 }
 
 /**

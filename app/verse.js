@@ -7,19 +7,19 @@ import { LinearGradient } from 'expo-linear-gradient';
 import * as Sharing from 'expo-sharing';
 import { captureRef } from 'react-native-view-shot';
 import { getVerseOfTheDay } from '../constants/verses';
+import { dayKeyToDate, isDayKey } from '../constants/dailyChallenge';
 import { colors as c } from '../constants/theme';
 
-function dateFromKey(value) {
-  if (!value || !/^\d{8}$/.test(String(value))) return new Date();
-  const text = String(value);
-  return new Date(Number(text.slice(0, 4)), Number(text.slice(4, 6)) - 1, Number(text.slice(6, 8)));
+// A notificação abre /verse?date=20260829; sem data válida, vale hoje.
+function dateFromParam(value) {
+  return isDayKey(value) ? dayKeyToDate(value) : new Date();
 }
 
 export default function Verse() {
   const router = useRouter();
   const insets = useSafeAreaInsets();
   const { date } = useLocalSearchParams();
-  const verse = useMemo(() => getVerseOfTheDay(dateFromKey(date)), [date]);
+  const verse = useMemo(() => getVerseOfTheDay(dateFromParam(date)), [date]);
   const cardRef = useRef(null);
   const [sharing, setSharing] = useState(false);
 
