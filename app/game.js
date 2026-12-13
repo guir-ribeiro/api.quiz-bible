@@ -202,7 +202,7 @@ export default function Game() {
 
   const router = useRouter();
   const insets = useSafeAreaInsets();
-  const { teams: t, questions: q, daily } = useLocalSearchParams();
+  const { teams: t, questions: q, daily, day } = useLocalSearchParams();
 
   const initialTeams = t ? JSON.parse(t).sort(() => 0.5 - Math.random()) : [];
   const qs = q ? JSON.parse(q) : [];
@@ -220,6 +220,7 @@ export default function Game() {
   const [selectedOption, setSelectedOption] = useState(null);
   const [quitting, setQuitting] = useState(false); // diálogo de saída aberto
   const missedQuestionsRef = useRef([]); // perguntas que ninguém acertou (pra revisão final)
+  const resultsRef = useRef(''); // '1' acerto / '0' ninguém acertou, na ordem (grade do compartilhamento)
 
   const reducedMotion = useReducedMotion();
   const cardAnim = useRef(new Animated.Value(0)).current;
@@ -272,6 +273,7 @@ export default function Game() {
     if (correct) {
       Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
       play('correct');
+      resultsRef.current += '1';
       setTeams((prev) => {
         const n = [...prev];
         n[currentTeam].score += currentPoints;
@@ -303,6 +305,7 @@ export default function Game() {
   // Mostra modal de "pulada" e avança
   const showSkipAndGoNext = () => {
     missedQuestionsRef.current = [...missedQuestionsRef.current, qCurrent];
+    resultsRef.current += '0';
     play('boo'); // ninguém acertou — vaia coletiva, não dirigida a um jogador
     setFeedbackType('skip');
     setGainedPoints(0);
@@ -319,7 +322,7 @@ export default function Game() {
           teams: JSON.stringify(teams),
           missed: JSON.stringify(missedQuestionsRef.current),
           total: String(qs.length),
-          ...(daily ? { daily: '1' } : {}),
+          ...(daily ? { daily: '1', day, results: resultsRef.current } : {}),
         },
       });
       return;

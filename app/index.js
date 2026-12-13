@@ -4,7 +4,7 @@ import { useState, useCallback } from 'react';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { MaterialCommunityIcons as Icon } from '@expo/vector-icons';
 import { LinearGradient } from 'expo-linear-gradient';
-import { getDailyQuestions, DAILY_QUESTION_COUNT } from '../constants/dailyChallenge';
+import { getDailyQuestions, getDayKey, DAILY_QUESTION_COUNT } from '../constants/dailyChallenge';
 import { useDailyVerseNotification } from '../hooks/useDailyVerseNotification';
 import { loadProgress, getDisplayStreak, isDailyDone } from '../constants/progress';
 import { colors as c } from '../constants/theme';
@@ -28,7 +28,9 @@ export default function Home() {
 
   const startDaily = () => router.push({ pathname: '/game', params: {
     teams: JSON.stringify([{ id: 0, name: 'Você', score: 0 }]),
-    questions: JSON.stringify(getDailyQuestions()), daily: '1',
+    // O dia vai junto: se a partida virar a meia-noite, o compartilhamento
+    // continua citando o desafio que foi de fato jogado.
+    questions: JSON.stringify(getDailyQuestions()), daily: '1', day: String(getDayKey()),
   } });
 
   return (

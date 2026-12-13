@@ -2,7 +2,7 @@ import { useReducedMotion } from '../hooks/useReducedMotion';
 import { colors as c, page } from '../constants/theme';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { useState, useEffect, useRef } from 'react';
-import { View, Text, TouchableOpacity, StyleSheet, ScrollView, Animated, Easing } from 'react-native';
+import { View, Text, TouchableOpacity, StyleSheet, ScrollView, Animated, Easing, Share, Alert } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { FontAwesome5, MaterialCommunityIcons } from '@expo/vector-icons';
 import * as Haptics from 'expo-haptics';
@@ -11,6 +11,7 @@ import { saveDailyCompletion } from '../constants/progress';
 import { scheduleAllNotifications } from '../hooks/useDailyVerseNotification';
 import { getVerseOfTheDay } from '../constants/verses';
 import StreakBadge from '../components/StreakBadge';
+import { buildDailyShareText, parseResults } from '../constants/share';
 
 const MEDALS = [
   { color: c.gold, borderColor: c.goldDark, icon: 'crown',  size: 26 },
@@ -21,7 +22,7 @@ const MEDALS = [
 export default function Result() {
   const router = useRouter();
   const insets = useSafeAreaInsets();
-  const { teams: t, missed: m, total: tot, daily } = useLocalSearchParams();
+  const { teams: t, missed: m, total: tot, daily, day, results } = useLocalSearchParams();
   const { showAd } = useInterstitialAd();
   const [streak, setStreak] = useState(null);
 
@@ -92,6 +93,19 @@ export default function Result() {
 
   const restart = () => showAd(() => router.replace('/setup'));
 
+  // Só o Desafio do Dia é compartilhável: são as mesmas perguntas para
+  // todo mundo, então quem recebe pode jogar e comparar.
+  const dailyResults = daily ? parseResults(results) : [];
+  const canShare = dailyResults.length > 0;
+  const shareResult = async () => {
+    const message = buildDailyShareText({ dayKey: day, results: dailyResults, streak: streak ?? 0 });
+    try {
+      await Share.share({ message });
+    } catch {
+      Alert.alert('Não foi possível compartilhar', 'Tente novamente em alguns instantes.');
+    }
+  };
+
   return (
     <View style={[styles.container, { paddingTop: insets.top }]}>
       <ScrollView contentContainerStyle={[styles.scroll, { paddingBottom: insets.bottom + 28 }]} showsVerticalScrollIndicator={false}>
@@ -154,6 +168,21 @@ export default function Result() {
             </>
           )}
         </Animated.View>
+
+        {canShare && (
+          <Animated.View style={{ width: '100%', opacity: fadeAnim }}>
+            <TouchableOpacity
+              accessibilityRole="button"
+              accessibilityLabel="Compartilhar resultado do Desafio do Dia"
+              style={styles.shareBtn}
+              onPress={shareResult}
+              activeOpacity={0.85}
+            >
+              <MaterialCommunityIcons name="share-variant" size={20} color={c.gold} style={{ marginRight: 10 }} />
+              <Text style={styles.shareTxt}>Desafiar alguém</Text>
+            </TouchableOpacity>
+          </Animated.View>
+        )}
 
         {/* Ranking */}
         {sorted.length > 1 && (
@@ -506,6 +535,18 @@ const styles = StyleSheet.create({
     letterSpacing: 0.7,
     textTransform: 'uppercase',
   },
+  shareBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    width: '100%',
+    minHeight: 56,
+    borderRadius: 16,
+    borderWidth: 2,
+    borderColor: c.gold,
+    marginBottom: 24,
+  },
+  shareTxt: { color: c.gold, fontSize: 17, fontWeight: '900', letterSpacing: 0.5 },
   homeBtn: { minHeight: 48, padding: 14, marginBottom: 14 },
   homeText: { color: c.text, fontSize: 16, fontWeight: '600' },
   footerTxt: {
