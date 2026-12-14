@@ -56,8 +56,9 @@
           "iosAppId": "ca-app-pub-6614144876074379~8258724348"
         }
       ],
-      "expo-audio",
-      "./plugins/withoutPushEntitlement.js"
+      ["expo-audio", { "recordAudioAndroid": false }],
+      "./plugins/withoutPushEntitlement.js",
+      "./plugins/withoutUnusedAudioServices.js"
     ],
     "experiments": {
       "typedRoutes": true,
