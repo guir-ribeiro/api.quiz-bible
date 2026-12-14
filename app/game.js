@@ -8,7 +8,7 @@ import { colors as c, page } from '../constants/theme';
 import { shuffle } from '../constants/random';
 import { parseJsonParam } from '../constants/params';
 import { markSeen } from '../constants/freshQuestions';
-import { BLANK, QUESTION_TYPES, isRightOrder, secondsFor } from '../constants/questionTypes';
+import { BLANK, QUESTION_TYPES, answerText, isRightOrder, secondsFor } from '../constants/questionTypes';
 import { preloadInterstitialAd } from '../hooks/useInterstitialAd';
 import { useReducedMotion } from '../hooks/useReducedMotion';
 import { useSounds } from '../hooks/useSounds';
@@ -33,10 +33,11 @@ const MAX_STEALS = STEAL_MULTIPLIERS.length - 1;
 
 // Quanto tempo o aviso de acerto/erro fica na tela antes de seguir.
 const FEEDBACK_MS = 2500;
-const SKIP_FEEDBACK_MS = 2000;
+// Quando o aviso mostra a resposta certa, fica mais tempo para dar para ler.
+const REVEAL_FEEDBACK_MS = 4000;
 
 export default function Game() {
-  const { play } = useSounds();
+  const { play, stop } = useSounds();
   const router = useRouter();
   const insets = useSafeAreaInsets();
   const reducedMotion = useReducedMotion();
@@ -60,6 +61,7 @@ export default function Game() {
   const [quitting, setQuitting] = useState(false);
   const [combos, setCombos] = useState({});   // acertos seguidos por time (id → n)
   const [feedbackCombo, setFeedbackCombo] = useState(0);
+  const [revealedAnswer, setRevealedAnswer] = useState(null);
 
   // Os avisos seguem para a próxima etapa depois de um setTimeout, que
   // enxerga o estado do momento em que foi criado. Por isso o placar mais
@@ -128,8 +130,12 @@ export default function Game() {
     setTeams(next);
   };
 
-  const showFeedback = (type, pts, nextAction, delay = FEEDBACK_MS) => {
+  // `reveal` mostra a resposta certa no aviso. Só quando ninguém mais pode
+  // responder a pergunta (solo, ou todos os roubos já usados no grupo).
+  const showFeedback = (type, pts, nextAction, { delay = FEEDBACK_MS, reveal = false } = {}) => {
+    stop('tick');
     setFeedbackType(type);
+    setRevealedAnswer(reveal ? answerText(qCurrent) : null);
     setGainedPoints(pts);
     setAnswered(true);
     setModalVisible(true);
@@ -175,8 +181,17 @@ export default function Game() {
   const skipQuestion = () => {
     missedQuestionsRef.current = [...missedQuestionsRef.current, qCurrent];
     resultsRef.current += '0';
+    // No solo o aviso de erro já mostrou a resposta: segue direto, sem um
+    // segundo aviso nem vaia.
+    if (isSolo) { goToNextQuestion(); return; }
     play('boo'); // vaia coletiva, não dirigida a um jogador
-    showFeedback('skip', 0, goToNextQuestion, SKIP_FEEDBACK_MS);
+    showFeedback('skip', 0, goToNextQuestion, { delay: REVEAL_FEEDBACK_MS, reveal: true });
+  };
+
+  // Aviso de erro ou de tempo esgotado. No solo ele já traz a resposta certa;
+  // em grupo não, porque o próximo time ainda pode roubar a vez.
+  const showMiss = (type) => {
+    showFeedback(type, 0, passTurnOrSkip, isSolo ? { delay: REVEAL_FEEDBACK_MS, reveal: true } : {});
   };
 
   // Erro ou tempo esgotado: o próximo time rouba a vez, se ainda puder.
@@ -192,7 +207,7 @@ export default function Game() {
     // Buzzer aqui, não vaia: a vaia fica para quando ninguém acerta
     // (senão tocaria duas vezes seguidas quando a pergunta é pulada).
     play('wrong');
-    showFeedback('timeout', 0, passTurnOrSkip);
+    showMiss('timeout');
   };
 
   const answer = (idx) => {
@@ -228,7 +243,7 @@ export default function Game() {
       setCombo(currentTeamId, 0);
       Haptics.notificationAsync(Haptics.NotificationFeedbackType.Error);
       play('wrong');
-      showFeedback('wrong', 0, passTurnOrSkip);
+      showMiss('wrong');
     }
   };
 
@@ -237,6 +252,7 @@ export default function Game() {
   // Desistir pede confirmação, e o cronômetro pausa enquanto a pessoa decide.
   const requestQuit = () => {
     if (answered || modalVisible) return;
+    stop('tick');
     setQuitting(true);
   };
 
@@ -284,6 +300,7 @@ export default function Game() {
         isSolo={isSolo}
         combo={feedbackCombo}
         comboBonus={feedbackCombo >= COMBO_BONUS_FROM ? COMBO_BONUS : 0}
+        answer={revealedAnswer}
       />
 
       <QuitModal

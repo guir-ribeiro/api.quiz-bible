@@ -19,10 +19,14 @@ const VOLUMES = {
   tick: 0.25,
 };
 
+// Ajuste geral sobre os volumes acima (todos estavam altos demais).
+const MASTER_VOLUME = 0.8;
+
 /**
  * Toca os efeitos sonoros do jogo.
  *
- * Cria um player por som (barato e reutilizável) e devolve `play(nome)`.
+ * Cria um player por som (barato e reutilizável) e devolve `play(nome)` e
+ * `stop(nome)`.
  * Áudio é enfeite: qualquer falha é silenciada para nunca derrubar a partida.
  */
 export function useSounds() {
@@ -44,7 +48,7 @@ export function useSounds() {
     for (const [name, mod] of Object.entries(FILES)) {
       try {
         const p = createAudioPlayer(mod);
-        p.volume = VOLUMES[name] ?? 0.6;
+        p.volume = (VOLUMES[name] ?? 0.6) * MASTER_VOLUME;
         players[name] = p;
       } catch {
         // Som indisponível — o jogo segue sem ele.
@@ -72,5 +76,14 @@ export function useSounds() {
       .finally(() => { try { p.play(); } catch {} });
   }, []);
 
-  return { play };
+  // Interrompe um som que ainda está tocando (o tique dura ~7 s e seguiria
+  // na pergunta seguinte se a pessoa respondesse antes de ele acabar).
+  const stop = useCallback((name) => {
+    const p = playersRef.current?.[name];
+    if (!p) return;
+    try { p.pause(); } catch {}
+    Promise.resolve().then(() => p.seekTo(0)).catch(() => {});
+  }, []);
+
+  return { play, stop };
 }

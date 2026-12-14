@@ -9,7 +9,8 @@ const FEEDBACK_BORDER = { correct: c.mint, wrong: c.danger, timeout: '#ff9800', 
 
 // Aviso grande depois de cada resposta: acerto, erro, tempo esgotado ou
 // pergunta pulada (ninguém acertou).
-export default function FeedbackModal({ visible, type, pts, teamName, isSolo, combo = 0, comboBonus = 0 }) {
+// `answer`: a resposta certa, quando a pergunta já acabou sem acerto.
+export default function FeedbackModal({ visible, type, pts, teamName, isSolo, combo = 0, comboBonus = 0, answer = null }) {
   const reducedMotion = useReducedMotion();
   const anim = useRef(new Animated.Value(0)).current;
   const scaleAnim = useRef(new Animated.Value(0.5)).current;
@@ -70,7 +71,17 @@ export default function FeedbackModal({ visible, type, pts, teamName, isSolo, co
         ]}>
           {cfg.icon}
           <Text style={modal.title}>{cfg.title}</Text>
-          <Text style={modal.message}>{cfg.message}</Text>
+          {answer ? (
+            <>
+              <View style={modal.answerBox}>
+                <Text style={modal.answerLabel}>RESPOSTA CERTA</Text>
+                <Text style={modal.answerTxt}>{answer}</Text>
+              </View>
+              <Text style={modal.note}>Ela volta na revisão do final.</Text>
+            </>
+          ) : (
+            <Text style={modal.message}>{cfg.message}</Text>
+          )}
           {type === 'correct' && combo >= 2 && (
             <View style={modal.combo}>
               <MaterialCommunityIcons name="lightning-bolt" size={18} color="#1a1200" />
@@ -118,6 +129,20 @@ const modal = StyleSheet.create({
     backgroundColor: c.gold,
   },
   comboTxt: { color: '#1a1200', fontSize: 15, fontWeight: '900' },
+  answerBox: {
+    alignSelf: 'stretch',
+    marginTop: 18,
+    paddingVertical: 14,
+    paddingHorizontal: 16,
+    borderRadius: 16,
+    backgroundColor: 'rgba(76,175,80,0.16)',
+    borderWidth: 1,
+    borderColor: c.mint,
+    alignItems: 'center',
+  },
+  answerLabel: { color: c.mint, fontSize: 12, fontWeight: '900', letterSpacing: 1 },
+  answerTxt: { color: '#fff', fontSize: 19, fontWeight: '800', marginTop: 6, textAlign: 'center', lineHeight: 26 },
+  note: { color: 'rgba(255,255,255,0.7)', fontSize: 14, marginTop: 12, textAlign: 'center' },
   message: {
     fontSize: 17,
     color: 'rgba(255,255,255,0.85)',

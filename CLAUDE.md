@@ -120,6 +120,11 @@ distintas e textos duplicados.
   "Superseded" pela 9 e não vai ao ar. Na Play Console, uma versão aprovada só
   sai da fila com "Remove changes", que tira junto tudo o que está em revisão.
   Ao lançar: `version.json` → 1.3.1 e publicar o site.
+- **Na `main`, esperando a próxima build (sem pressa, juntar com mais coisa):**
+  o tique do cronômetro para ao responder, sons a 80% do volume, e o aviso de
+  erro mostra a resposta certa (no solo direto; em grupo só quando ninguém
+  mais pode roubar). Ideia pendente: meta do dia hoje é fixa em 50 pontos e
+  confunde — medir em perguntas ou deixar a pessoa escolher.
 - **Formato novo do link de desafio** (`/desafio?d=<token>`) só sai a partir
   da próxima build; a 1.3.0 gera o formato antigo, que o site continua
   aceitando. Nunca remova a leitura do formato antigo.
