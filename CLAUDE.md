@@ -113,6 +113,13 @@ distintas e textos duplicados.
   entre amigos por link, filtro de tema, banco revisado e pedido de avaliação
   (`expo-store-review`, módulo nativo — só funciona da 1.3.0 em diante).
   `version.json` está com 1.3.0 nas duas plataformas.
+- **v1.3.1 em revisão nas duas lojas** (enviada em 14/12/2026): iOS build 6
+  (lança sozinha ao aprovar), Android versionCode 9 (publicação gerenciada:
+  clicar em Publicar depois). A versionCode 8 (1.3.1 da madrugada, sem a
+  remoção dos serviços de áudio nem o link curto) foi aprovada mas ficou
+  "Superseded" pela 9 e não vai ao ar. Na Play Console, uma versão aprovada só
+  sai da fila com "Remove changes", que tira junto tudo o que está em revisão.
+  Ao lançar: `version.json` → 1.3.1 e publicar o site.
 - **Formato novo do link de desafio** (`/desafio?d=<token>`) só sai a partir
   da próxima build; a 1.3.0 gera o formato antigo, que o site continua
   aceitando. Nunca remova a leitura do formato antigo.
