@@ -1,3 +1,5 @@
 {
-  "CFBundleDisplayName": "Duelo Bíblico"
+  "ios": {
+    "CFBundleDisplayName": "Duelo Bíblico"
+  }
 }
