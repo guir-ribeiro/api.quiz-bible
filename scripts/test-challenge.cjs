@@ -25,7 +25,7 @@ const picked = [bank[0], bank[400], bank[bank.length - 1]];
 const seed = 123456789;
 const mine = challenge.arrangeQuestions(picked, seed);
 const url = challenge.buildChallengeUrl({ ids: picked.map((q) => q.id), seed, name: ' Maria ', hits: 2, total: 3 });
-assert.match(url, /^https:\/\/guiribeiro118-biblia-quiz\.expo\.app\/desafio\?q=[0-9a-z.]+&s=[0-9a-z]+&a=2&t=3&n=Maria$/);
+assert.match(url, /^https:\/\/guiribeiro118-biblia-quiz\.expo\.app\/desafio\?d=[A-Za-z0-9_-]+$/);
 
 // Quem recebe: lê a URL e chega às mesmas perguntas, na mesma ordem de alternativas
 const params = Object.fromEntries(new URL(url).searchParams);
@@ -36,6 +36,30 @@ for (const q of decoded.questions) {
   const original = bank.find((x) => x.id === q.id);
   assert.equal(q.options[q.correct], original.options[original.correct]);
 }
+
+// Nome com acento e emoji, semente no limite e sem placar
+const tenIds = bank.slice(0, 10).map((q) => q.id);
+const fancy = challenge.buildChallengeUrl({ ids: tenIds, seed: 2 ** 31 - 1, name: 'Rômulo 🙏', hits: 4, total: 10 });
+assert.ok(!fancy.includes('%'), 'Accents stay inside the token');
+const fancyDecoded = challenge.decodeChallenge(Object.fromEntries(new URL(fancy).searchParams), bank);
+assert.deepEqual({ ...fancyDecoded.challenger }, { name: 'Rômulo 🙏', hits: 4, total: 10 });
+assert.equal(JSON.stringify(fancyDecoded.questions), JSON.stringify(challenge.arrangeQuestions(bank.slice(0, 10), 2 ** 31 - 1)));
+const longName = challenge.decodeChallenge(Object.fromEntries(new URL(challenge.buildChallengeUrl({ ids: tenIds, seed: 1, name: '😀'.repeat(40), hits: 1, total: 10 })).searchParams), bank);
+assert.equal(Array.from(longName.challenger.name).length, 32, 'Name is cut by character, not by UTF-16 unit');
+const noHits = challenge.decodeChallenge({ d: challenge.encodeChallenge({ ids: tenIds, seed: 7, name: '', hits: undefined, total: 10 }).d }, bank);
+assert.equal(noHits.challenger.hits, null);
+
+// Links antigos (1.3.0/1.3.1) continuam abrindo — este veio de um grupo de WhatsApp
+const legacy = challenge.decodeChallenge({ q: 'v7.14x.18m.zr.ph.15m.is.13r.1ad.wr', s: 'nub4ho', a: '4', t: '10', n: 'Rômulo' }, bank);
+assert.deepEqual({ ...legacy.challenger }, { name: 'Rômulo', hits: 4, total: 10 });
+const sameAsToken = challenge.decodeChallenge({ d: challenge.encodeChallenge({ ids: legacy.questions.map((q) => q.id), seed: parseInt('nub4ho', 36), name: 'Rômulo', hits: 4, total: 10 }).d }, bank);
+assert.equal(JSON.stringify(sameAsToken.questions), JSON.stringify(legacy.questions));
+
+// Tokens corrompidos
+assert.equal(challenge.decodeChallenge({ d: 'x' }, bank), null);
+assert.equal(challenge.decodeChallenge({ d: 'AQ' }, bank), null);
+assert.equal(challenge.decodeChallenge({ d: url.split('d=')[1].slice(0, 10) }, bank), null, 'Truncated token');
+assert.equal(challenge.decodeChallenge({ d: 'abc$' }, bank), null);
 
 // Links quebrados ou de versões antigas não derrubam a tela
 assert.equal(challenge.decodeChallenge({}, bank), null);

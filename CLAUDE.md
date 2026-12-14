@@ -26,7 +26,7 @@ for t in scripts/test-*.cjs; do node "$t"; done   # testes de lógica pura
 | `app/questions.js` | 1.257 perguntas com `id`, `difficulty`, `topic` e `ref` opcional; 160 delas nos formatos novos (`type`) |
 | `constants/questionTypes.js` | Formatos: verdadeiro ou falso, quem disse, complete o versículo, coloque em ordem |
 | `constants/topics.js` | Os 8 temas e `filterQuestions` |
-| `constants/challenge.js` | Codifica/decodifica o link de desafio (ids + seed), textos do desafio |
+| `constants/challenge.js` | Codifica/decodifica o link de desafio (token `?d=` em base64url; ainda lê o formato antigo `?q=…&s=…`), textos do desafio |
 | `constants/reviewPrompt.js` | Regras do pedido de avaliação na loja (`hooks/useReviewPrompt.js`) |
 | `constants/site.js` | URL do site (`SITE_URL`) |
 | `constants/progress.js` | Sequência de dias (qualquer partida com 5+ perguntas), meta diária de pontos e recordes do Desafio do Dia (AsyncStorage) — lógica pura, testável |
@@ -109,16 +109,18 @@ distintas e textos duplicados.
 
 ## Estado atual
 
-- **v1.3.0 em revisão nas duas lojas** (enviada em 13/12/2026): desafio entre
-  amigos por link, filtro de tema, banco revisado (1.496 → 1.097 perguntas:
-  ~600 removidas por erro ou repetição, 514 corrigidas, 206 novas) e pedido de
-  avaliação (`expo-store-review`, módulo nativo — só funciona da 1.3.0 em diante).
-  - iOS build 4: lança sozinho quando a Apple aprovar.
-  - Android versionCode 7: **publicação gerenciada ligada** — depois da
-    aprovação é preciso clicar em Publicar na Play Console.
-- **Quando as duas estiverem no ar:** mudar `public/version.json` para 1.3.0 e
-  publicar o site. Não publicar antes: a /baixar e os links de desafio
-  anunciam recursos que a versão das lojas ainda não tem.
+- **v1.3.0 no ar nas duas lojas** (Android antes; iOS em 14/12/2026): desafio
+  entre amigos por link, filtro de tema, banco revisado e pedido de avaliação
+  (`expo-store-review`, módulo nativo — só funciona da 1.3.0 em diante).
+  `version.json` está com 1.3.0 nas duas plataformas.
+- **Formato novo do link de desafio** (`/desafio?d=<token>`) só sai a partir
+  da próxima build; a 1.3.0 gera o formato antigo, que o site continua
+  aceitando. Nunca remova a leitura do formato antigo.
+- **Domínio próprio para os links:** discutido; a opção barata é registrar um
+  `.com.br` e redirecionar (Cloudflare) para o expo.app. O expo.app precisa
+  continuar no ar para sempre (links antigos, `version.json` dos apps
+  instalados, páginas das lojas). Domínio próprio no EAS Hosting exige plano
+  pago (Starter, US$ 19/mês).
 - Android ainda não tem chave de conta de serviço no EAS (envio é manual).
 - iOS 1.0/1.1.0 usavam IDs de anúncio do Android — por isso não exibiam anúncio.
 - App tem ~5 instalações — o gargalo do projeto é distribuição, não features.
