@@ -62,6 +62,7 @@ export default function RootLayout() {
         <Stack.Screen name="privacy" options={{ headerShown: false }} />
         <Stack.Screen name="support" options={{ headerShown: false }} />
         <Stack.Screen name="baixar" options={{ headerShown: false, title: 'Baixar o Duelo Bíblico' }} />
+        <Stack.Screen name="desafio" options={{ headerShown: false, title: 'Desafio do Duelo Bíblico' }} />
         
         {/* Tela de Resultado: Removi o header aqui para o seu anúncio/fluxo */}
         <Stack.Screen 

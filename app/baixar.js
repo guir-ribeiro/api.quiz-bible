@@ -25,16 +25,16 @@ const TITLE = 'Duelo Bíblico — quiz bíblico grátis para jogar em família';
 const DESCRIPTION = 'Te desafiaram? Responda as 5 perguntas do Desafio do Dia, as mesmas para todo mundo, e compare. Grátis, sem cadastro, para Android e iPhone.';
 
 const STATS = [
-  { value: '1.496', label: 'perguntas' },
-  { value: '3', label: 'níveis' },
+  { value: '1.097', label: 'perguntas' },
+  { value: '8', label: 'temas' },
   { value: '8', label: 'times por partida' },
 ];
 
 const FEATURES = [
   { icon: 'calendar-star', title: 'Desafio do Dia', body: '5 perguntas novas todo dia, as mesmas para todo mundo. Dá para comparar o resultado com a família e os amigos.' },
+  { icon: 'sword-cross', title: 'Desafie um amigo', body: 'Mande um link com as suas perguntas. Quem recebe joga as mesmas, até pelo navegador, e vocês comparam o placar.' },
   { icon: 'account-group', title: 'Jogue em grupo', body: 'Até 8 times no mesmo celular. Errou? A vez passa para o próximo, que pode roubar os pontos.' },
-  { icon: 'fire', title: 'Sequência e conquistas', body: 'Volte todo dia para manter sua sequência e desbloquear conquistas pelo caminho.' },
-  { icon: 'book-open-variant', title: 'Aprenda com cada erro', body: 'No fim de cada partida você vê a resposta certa do que errou, e ainda recebe um versículo do dia.' },
+  { icon: 'bookmark-multiple-outline', title: 'Escolha o tema', body: 'Vida de Jesus, Profetas, Juízes e reis e mais: jogue a Bíblia toda ou só o que está estudando. No fim, veja a resposta certa do que errou.' },
 ];
 
 const STEPS = [

@@ -34,7 +34,7 @@ export default function Game() {
   const router = useRouter();
   const insets = useSafeAreaInsets();
   const reducedMotion = useReducedMotion();
-  const { teams: teamsParam, questions: questionsParam, daily, day } = useLocalSearchParams();
+  const { teams: teamsParam, questions: questionsParam, daily, day, seed, challenge } = useLocalSearchParams();
 
   // Os parâmetros são lidos uma vez só: a ordem dos times é sorteada no
   // início e não pode mudar a cada renderização.
@@ -123,6 +123,10 @@ export default function Game() {
         total: String(qs.length),
         results: resultsRef.current,
         ...(daily ? { daily: '1', day } : {}),
+        // Para o link "Desafie um amigo" (partida livre) e para comparar o
+        // placar de quem aceitou um desafio.
+        ...(seed ? { seed, ids: qs.map((q) => q.id).join('.') } : {}),
+        ...(challenge ? { challenge } : {}),
       },
     });
   };

@@ -3,7 +3,9 @@
 
 // Página que manda cada pessoa para a loja certa (app/baixar.js).
 // Quem recebe no WhatsApp pode ter Android ou iPhone, então um link só.
-export const DOWNLOAD_URL = 'https://guiribeiro118-biblia-quiz.expo.app/baixar';
+import { SITE_URL } from './site';
+
+export const DOWNLOAD_URL = `${SITE_URL}/baixar`;
 
 // 20261213 → "13/12"
 export function formatDayKey(dayKey) {

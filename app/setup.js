@@ -1,6 +1,6 @@
 import { colors as c, page } from '../constants/theme';
 import { useRouter, useLocalSearchParams } from 'expo-router';
-import { useState } from 'react';
+import { useMemo, useState } from 'react';
 import {
   View, Text, TextInput, TouchableOpacity,
   StyleSheet, ScrollView, Alert, KeyboardAvoidingView, Platform
@@ -9,7 +9,9 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { FontAwesome5, MaterialCommunityIcons } from '@expo/vector-icons';
 import AdBanner from '../components/AdBanner';
 import { questions } from './questions';
-import { shuffle, shuffleOptions } from '../constants/random';
+import { shuffle } from '../constants/random';
+import { arrangeQuestions, createSeed } from '../constants/challenge';
+import { ALL_TOPICS, TOPICS, filterQuestions } from '../constants/topics';
 
 const MIN_TEAMS = 2;
 const MAX_TEAMS = 8;
@@ -31,7 +33,14 @@ export default function Setup() {
   const [teamCountInput, setTeamCountInput] = useState(initialMode === 'duo' ? '2' : '1');
   const [teamNames, setTeamNames] = useState(initialMode === 'duo' ? ['', ''] : ['']);
   const [level, setLevel] = useState('easy');
+  const [topic, setTopic] = useState(ALL_TOPICS);
+  const [topicsOpen, setTopicsOpen] = useState(false);
+  const selectedTopic = TOPICS.find((t) => t.key === topic);
   const [questionCount, setQuestionCount] = useState('10');
+  const pool = useMemo(() => filterQuestions(questions, { topic, difficulty: level }), [topic, level]);
+  const requestedCount = Number(questionCount);
+  // Temas pequenos podem não ter perguntas para uma partida longa.
+  const shortOfQuestions = Number.isInteger(requestedCount) && requestedCount > pool.length;
 
   const setTeamName = (index, value) => {
     setTeamNames((names) => names.map((name, i) => (i === index ? value : name)));
@@ -50,8 +59,14 @@ export default function Setup() {
       Alert.alert('Erro', 'Digite um número válido de perguntas');
       return;
     }
-    const pool = questions.filter((q) => q.difficulty === level);
-    const selected = shuffle(pool).slice(0, count).map((q) => shuffleOptions(q));
+    if (pool.length === 0) {
+      Alert.alert('Sem perguntas', 'Este tema ainda não tem perguntas neste nível. Escolha outro nível.');
+      return;
+    }
+    // A semente embaralha as alternativas e vai junto no link do desafio,
+    // para o amigo receber as mesmas perguntas na mesma ordem.
+    const seed = createSeed();
+    const selected = arrangeQuestions(shuffle(pool).slice(0, count), seed);
     const teams = teamNames.map((name, idx) => ({
       id: idx,
       name: name.trim() || (mode === 'solo' ? 'Você' : `Time ${idx + 1}`),
@@ -59,7 +74,7 @@ export default function Setup() {
     }));
     router.push({
       pathname: '/game',
-      params: { teams: JSON.stringify(teams), questions: JSON.stringify(selected) },
+      params: { teams: JSON.stringify(teams), questions: JSON.stringify(selected), seed: String(seed) },
     });
   };
 
@@ -173,6 +188,45 @@ export default function Setup() {
           ))}
         </View>
 
+        {/* Tema: fechado numa linha; a lista só abre para quem quer filtrar. */}
+        <View style={[styles.topicBox, topicsOpen && styles.topicBoxOpen]}>
+          <TouchableOpacity
+            accessibilityRole="button"
+            accessibilityState={{ expanded: topicsOpen }}
+            accessibilityLabel={`Tema: ${selectedTopic.label}. ${topicsOpen ? 'Fechar lista de temas' : 'Filtrar por tema'}`}
+            onPress={() => setTopicsOpen((open) => !open)}
+            style={styles.topicRow}
+          >
+            <MaterialCommunityIcons name={selectedTopic.icon} size={18} color={topic === ALL_TOPICS ? c.muted : c.gold} />
+            <Text style={styles.topicRowLabel} numberOfLines={1}>
+              Tema: <Text style={[styles.topicRowValue, topic !== ALL_TOPICS && { color: c.gold }]}>{selectedTopic.label}</Text>
+            </Text>
+            <Text style={styles.topicRowAction}>{topicsOpen ? 'Fechar' : 'Filtrar'}</Text>
+            <MaterialCommunityIcons name={topicsOpen ? 'chevron-up' : 'chevron-down'} size={20} color={c.muted} />
+          </TouchableOpacity>
+
+          {topicsOpen && (
+            <View style={styles.topicGrid}>
+              {TOPICS.map((t) => {
+                const active = topic === t.key;
+                return (
+                  <TouchableOpacity
+                    key={t.key}
+                    accessibilityRole="radio"
+                    accessibilityState={{ checked: active, selected: active }}
+                    accessibilityLabel={t.label}
+                    onPress={() => { setTopic(t.key); setTopicsOpen(false); }}
+                    style={[styles.topicChip, active && styles.topicChipActive]}
+                  >
+                    <MaterialCommunityIcons name={t.icon} size={18} color={active ? c.gold : c.muted} />
+                    <Text style={[styles.topicTxt, active && styles.topicTxtActive]} numberOfLines={2}>{t.label}</Text>
+                  </TouchableOpacity>
+                );
+              })}
+            </View>
+          )}
+        </View>
+
         {/* Card: Dificuldade */}
         <View style={styles.card}>
           <View style={styles.cardHeader}>
@@ -210,6 +264,13 @@ export default function Setup() {
         </View>
 
         {/* Botão Iniciar */}
+        {shortOfQuestions && (
+          <Text style={styles.shortHint}>
+            {pool.length === 0
+              ? 'Este tema ainda não tem perguntas neste nível.'
+              : `Este tema tem ${pool.length} ${pool.length === 1 ? 'pergunta' : 'perguntas'} neste nível — a partida vai usar todas.`}
+          </Text>
+        )}
         <Text style={styles.ruleHint}>20 segundos por pergunta · A última vale o dobro</Text>
         <TouchableOpacity accessibilityRole="button" style={styles.startBtn} onPress={start} activeOpacity={0.85}>
           <MaterialCommunityIcons name="sword-cross" size={26} color="#001a33" style={{ marginRight: 12 }} />
@@ -423,6 +484,18 @@ const styles = StyleSheet.create({
   preset: { flex: 1, minWidth: 0, minHeight: 48, paddingHorizontal: 4, paddingVertical: 10, alignItems: 'center', justifyContent: 'center', borderRadius: 12, borderWidth: 1, borderColor: c.border },
   presetActive: { borderColor: c.gold, backgroundColor: '#302D28' },
   presetText: { color: c.text, fontSize: 17, fontWeight: '700', textAlign: 'center' },
+  topicBox: { backgroundColor: c.surface, borderRadius: 16, borderWidth: 1, borderColor: '#2B3C55', paddingHorizontal: 16, marginBottom: 16 },
+  topicBoxOpen: { paddingBottom: 16 },
+  topicRow: { minHeight: 52, flexDirection: 'row', alignItems: 'center', gap: 10 },
+  topicRowLabel: { flex: 1, color: c.muted, fontSize: 15 },
+  topicRowValue: { color: c.text, fontWeight: '800' },
+  topicRowAction: { color: c.muted, fontSize: 13, fontWeight: '700' },
+  topicGrid: { flexDirection: 'row', flexWrap: 'wrap', gap: 8, marginTop: 4 },
+  topicChip: { flexBasis: '48%', flexGrow: 1, minHeight: 48, flexDirection: 'row', alignItems: 'center', gap: 8, paddingHorizontal: 12, borderRadius: 12, borderWidth: 1, borderColor: c.border, backgroundColor: 'rgba(255,255,255,0.03)' },
+  topicChipActive: { borderColor: c.gold, backgroundColor: '#302D28' },
+  topicTxt: { flexShrink: 1, color: c.muted, fontSize: 14, fontWeight: '700' },
+  topicTxtActive: { color: c.text },
+  shortHint: { color: '#ff9800', fontSize: 13, textAlign: 'center', marginTop: 4 },
   ruleHint: { color: c.muted, fontSize: 12, textAlign: 'center', marginVertical: 12 },
   bannerContainer: {
     alignItems: 'center',

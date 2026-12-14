@@ -2,18 +2,23 @@ import { useReducedMotion } from '../hooks/useReducedMotion';
 import { colors as c, page } from '../constants/theme';
 import { Redirect, useLocalSearchParams, useRouter } from 'expo-router';
 import { useState, useEffect, useMemo, useRef } from 'react';
-import { View, Text, TouchableOpacity, StyleSheet, ScrollView, Animated, Easing, Share, Alert, Platform } from 'react-native';
+import { View, Text, TouchableOpacity, StyleSheet, ScrollView, Animated, Easing, Alert, Platform } from 'react-native';
 import * as Sharing from 'expo-sharing';
 import { captureRef } from 'react-native-view-shot';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { FontAwesome5, MaterialCommunityIcons } from '@expo/vector-icons';
 import * as Haptics from 'expo-haptics';
 import { useInterstitialAd } from '../hooks/useInterstitialAd';
+import { useReviewPrompt } from '../hooks/useReviewPrompt';
+import { isGoodResult } from '../constants/reviewPrompt';
 import { saveDailyCompletion } from '../constants/progress';
 import { scheduleAllNotifications } from '../hooks/useDailyVerseNotification';
 import { getVerseOfTheDay } from '../constants/verses';
 import StreakBadge from '../components/StreakBadge';
-import { buildDailyShareText, buildGroupShareText, buildSoloShareText, parseResults, rankPositions } from '../constants/share';
+import { buildDailyShareText, buildGroupShareText, buildSoloShareText, DOWNLOAD_URL, parseResults, rankPositions } from '../constants/share';
+import { buildChallengeReplyText, buildChallengeShareText, buildChallengeUrl } from '../constants/challenge';
+import { shareMessage } from '../constants/shareMessage';
+import ChallengeScoreCard from '../components/ChallengeScoreCard';
 import { parseJsonParam } from '../constants/params';
 import ResultStoryCard from '../components/ResultStoryCard';
 
@@ -27,9 +32,10 @@ const MEDALS = [
 export default function Result() {
   const router = useRouter();
   const insets = useSafeAreaInsets();
-  const { teams: t, missed: m, total: tot, daily, day, results } = useLocalSearchParams();
+  const { teams: t, missed: m, total: tot, daily, day, results, seed, ids, challenge: challengeParam } = useLocalSearchParams();
   const { showAd } = useInterstitialAd();
   const [streak, setStreak] = useState(null);
+  const [shareNotice, setShareNotice] = useState('');
 
   const sorted = useMemo(
     () => [...parseJsonParam(t, [])].sort((a, b) => b.score - a.score),
@@ -54,6 +60,8 @@ export default function Result() {
     : pct >= 0.7 ? { icon: 'medal', color: c.gold, msg: 'Muito bem! Quase lá.' }
     : pct >= 0.4 ? { icon: 'book-open', color: '#c0c0c0', msg: 'Bom começo — siga estudando!' }
     : { icon: 'seedling', color: c.mint, msg: 'Todo mestre já foi aprendiz.' };
+
+  useReviewPrompt({ enabled: sorted.length > 0, goodResult: isGoodResult({ isSolo, hits, total: totalQuestions }) });
 
   const reducedMotion = useReducedMotion();
   const crownAnim = useRef(new Animated.Value(0)).current;
@@ -107,26 +115,47 @@ export default function Result() {
   const goHome = () => router.dismissTo('/');
   const restart = () => showAd(() => { router.dismissTo('/'); router.push('/setup'); });
 
-  // Três jeitos de compartilhar, cada um com sua mensagem:
+  // Quem chegou aqui aceitando o desafio de alguém (app/desafio.js).
+  const challenge = useMemo(() => parseJsonParam(challengeParam, null), [challengeParam]);
+  const challengeIds = typeof ids === 'string' && ids ? ids.split('.').map(Number) : [];
+  const canChallengeFriend = isSolo && !daily && !challenge && seed && challengeIds.length > 0;
+
+  // Um jeito de compartilhar para cada situação:
   //  - Desafio do Dia: mesmas perguntas para todo mundo → "consegue mais?"
-  //  - Partida livre sozinho: perguntas sorteadas → "quanto você acerta?"
+  //  - Partida livre sozinho: link com as mesmas perguntas para um amigo
+  //  - Resposta a um desafio: o placar contra quem desafiou + revanche
   //  - Partida em grupo: o placar da família
-  const shareVariant = daily ? 'daily' : isSolo ? 'solo' : 'group';
+  const shareVariant = daily ? 'daily' : challenge ? 'reply' : isSolo ? 'solo' : 'group';
   const answerGrid = parseResults(results);
   const ranking = sorted.map(({ name, score }) => ({ name, score }));
   const positions = rankPositions(ranking);
   const canShare = shareVariant !== 'daily' || answerGrid.length > 0;
-  const shareLabel = { daily: 'Desafiar alguém', solo: 'Compartilhar resultado', group: 'Compartilhar placar' }[shareVariant];
-  const shareResult = async () => {
-    const message =
-      shareVariant === 'daily' ? buildDailyShareText({ dayKey: day, results: answerGrid, streak: streak ?? 0 })
-      : shareVariant === 'solo' ? buildSoloShareText({ hits, total: totalQuestions })
-      : buildGroupShareText({ ranking });
-    try {
-      await Share.share({ message });
-    } catch {
-      Alert.alert('Não foi possível compartilhar', 'Tente novamente em alguns instantes.');
+  const shareLabel = {
+    daily: 'Desafiar alguém',
+    solo: canChallengeFriend ? 'Desafiar um amigo' : 'Compartilhar resultado',
+    reply: `Contar para ${challenge?.name || 'quem te desafiou'}`,
+    group: 'Compartilhar placar',
+  }[shareVariant];
+
+  const buildShareText = () => {
+    switch (shareVariant) {
+      case 'daily':
+        return buildDailyShareText({ dayKey: day, results: answerGrid, streak: streak ?? 0 });
+      case 'reply':
+        return buildChallengeReplyText({ challengerName: challenge.name, challengerHits: challenge.hits, hits, total: totalQuestions, downloadUrl: DOWNLOAD_URL });
+      case 'solo':
+        return canChallengeFriend
+          ? buildChallengeShareText({ url: buildChallengeUrl({ ids: challengeIds, seed: Number(seed), name: winner.name === 'Você' ? '' : winner.name, hits, total: totalQuestions }), hits, total: totalQuestions })
+          : buildSoloShareText({ hits, total: totalQuestions });
+      default:
+        return buildGroupShareText({ ranking });
     }
+  };
+
+  const shareResult = async () => {
+    const outcome = await shareMessage(buildShareText());
+    if (outcome === 'copied') setShareNotice('Mensagem copiada. Cole no WhatsApp para enviar.');
+    else if (outcome === 'failed') Alert.alert('Não foi possível compartilhar', 'Tente novamente em alguns instantes.');
   };
 
   // Imagem 9:16 para os Stories. O cartão fica renderizado fora da tela e
@@ -217,6 +246,19 @@ export default function Result() {
           )}
         </Animated.View>
 
+        {challenge && (
+          <Animated.View style={{ width: '100%', opacity: fadeAnim }}>
+            <ChallengeScoreCard playerName={winner.name} hits={hits} challenger={challenge} />
+            {/* Quem aceitou pelo navegador ainda não tem o app: a revanche é o convite. */}
+            {Platform.OS === 'web' && (
+              <TouchableOpacity accessibilityRole="link" style={[styles.btn, styles.revengeBtn]} onPress={() => router.push('/baixar')} activeOpacity={0.85}>
+                <MaterialCommunityIcons name="download" size={22} color="#001a33" style={{ marginRight: 10 }} />
+                <Text style={styles.btnTxt}>Baixar o app e pedir revanche</Text>
+              </TouchableOpacity>
+            )}
+          </Animated.View>
+        )}
+
         {canShare && (
           <Animated.View style={{ width: '100%', opacity: fadeAnim }}>
             <TouchableOpacity
@@ -229,6 +271,7 @@ export default function Result() {
               <MaterialCommunityIcons name="share-variant" size={20} color={c.gold} style={{ marginRight: 10 }} />
               <Text style={styles.shareTxt}>{shareLabel}</Text>
             </TouchableOpacity>
+            {!!shareNotice && <Text style={styles.shareNotice}>{shareNotice}</Text>}
             {canShareStory && (
               <TouchableOpacity
                 accessibilityRole="button"
@@ -249,7 +292,7 @@ export default function Result() {
           <View pointerEvents="none" style={styles.offscreen} accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
             <ResultStoryCard
               ref={storyRef}
-              variant={shareVariant}
+              variant={shareVariant === 'reply' ? 'solo' : shareVariant}
               dayKey={day}
               results={answerGrid}
               streak={streak ?? 0}
@@ -629,6 +672,8 @@ const styles = StyleSheet.create({
   storyBtn: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', minHeight: 48, marginBottom: 20 },
   storyTxt: { color: c.text, fontSize: 15, fontWeight: '700' },
   offscreen: { position: 'absolute', left: -10000, top: 0 },
+  shareNotice: { color: c.mint, fontSize: 13, textAlign: 'center', marginTop: -8, marginBottom: 14 },
+  revengeBtn: { marginTop: 0, marginBottom: 16 },
   homeBtn: { minHeight: 48, padding: 14, marginBottom: 14 },
   homeText: { color: c.text, fontSize: 16, fontWeight: '600' },
   footerTxt: {

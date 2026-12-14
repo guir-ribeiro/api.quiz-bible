@@ -7,7 +7,10 @@ const { code } = babel.transformSync(fs.readFileSync('constants/share.js', 'utf8
   configFile: false, babelrc: false, plugins: ['@babel/plugin-transform-modules-commonjs'],
 });
 const share = {};
-vm.runInNewContext(code, { exports: share });
+vm.runInNewContext(code, { exports: share, require: (name) => {
+  if (name === './site') return { SITE_URL: 'https://guiribeiro118-biblia-quiz.expo.app' };
+  throw Error(`Unexpected dependency: ${name}`);
+} });
 const { buildDailyShareText, formatDayKey, parseResults, DOWNLOAD_URL } = share;
 
 assert.equal(formatDayKey(20261213), '13/12');
