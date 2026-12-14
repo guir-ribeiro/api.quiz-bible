@@ -9,7 +9,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { FontAwesome5, MaterialCommunityIcons } from '@expo/vector-icons';
 import AdBanner from '../components/AdBanner';
 import { questions } from './questions';
-import { shuffle } from '../constants/random';
+import { loadSeenIds, pickMixed } from '../constants/freshQuestions';
 import { arrangeQuestions, createSeed } from '../constants/challenge';
 import { ALL_TOPICS, TOPICS, filterQuestions } from '../constants/topics';
 
@@ -53,7 +53,7 @@ export default function Setup() {
     setTeamNames(Array(teamCount).fill(''));
   };
 
-  const start = () => {
+  const start = async () => {
     const count = Number(questionCount);
     if (!Number.isInteger(count) || count <= 0) {
       Alert.alert('Erro', 'Digite um número válido de perguntas');
@@ -66,7 +66,9 @@ export default function Setup() {
     // A semente embaralha as alternativas e vai junto no link do desafio,
     // para o amigo receber as mesmas perguntas na mesma ordem.
     const seed = createSeed();
-    const selected = arrangeQuestions(shuffle(pool).slice(0, count), seed);
+    // Perguntas inéditas primeiro: lido na hora, porque a tela de
+    // configuração continua montada entre uma partida e outra.
+    const selected = arrangeQuestions(pickMixed(pool, count, await loadSeenIds()), seed);
     const teams = teamNames.map((name, idx) => ({
       id: idx,
       name: name.trim() || (mode === 'solo' ? 'Você' : `Time ${idx + 1}`),

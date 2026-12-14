@@ -2,7 +2,7 @@ import { useEffect } from 'react';
 import { Platform } from 'react-native';
 import { isExpoGo } from '../constants/env';
 import { getVerseOfTheDay } from '../constants/verses';
-import { loadProgress, getDisplayStreak, isDailyDone } from '../constants/progress';
+import { loadProgress, getDisplayStreak, hasPlayedToday } from '../constants/progress';
 import { getDayKey } from '../constants/dailyChallenge';
 
 // ⚠️ Notificações locais NÃO funcionam no Expo Go (iOS) desde o SDK 53.
@@ -53,7 +53,7 @@ export async function scheduleAllNotifications() {
     await Notifications.cancelAllScheduledNotificationsAsync();
 
     const progress = await loadProgress();
-    const doneToday = isDailyDone(progress, getDayKey());
+    const playedToday = hasPlayedToday(progress, getDayKey());
     const streak = getDisplayStreak(progress);
 
     const now = new Date();
@@ -76,9 +76,9 @@ export async function scheduleAllNotifications() {
       }
 
       // ── Lembrete da sequência ──
-      // Pula o de hoje se o desafio já foi concluído: cobrar quem já jogou
+      // Pula o de hoje se a pessoa já jogou: cobrar quem já jogou
       // é o jeito mais rápido de a pessoa desligar as notificações.
-      if (i === 0 && doneToday) continue;
+      if (i === 0 && playedToday) continue;
 
       const remindAt = atHour(now, i, REMINDER_HOUR);
       if (remindAt <= now) continue;
@@ -87,7 +87,7 @@ export async function scheduleAllNotifications() {
       // ela pode ter mudado, então o texto fica genérico e acolhedor.
       const body =
         i === 0 && streak > 0
-          ? `Você está há ${streak} ${streak === 1 ? 'dia' : 'dias'} seguidos. Faça o desafio de hoje para não perder!`
+          ? `Você está há ${streak} ${streak === 1 ? 'dia' : 'dias'} seguidos. Jogue uma partida hoje para não perder!`
           : 'O desafio de hoje ainda está esperando por você.';
 
       await Notifications.scheduleNotificationAsync({

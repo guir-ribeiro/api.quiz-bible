@@ -6,7 +6,8 @@ import { MaterialCommunityIcons as Icon } from '@expo/vector-icons';
 import { LinearGradient } from 'expo-linear-gradient';
 import { getDailyQuestions, getDayKey, DAILY_QUESTION_COUNT } from '../constants/dailyChallenge';
 import { useDailyVerseNotification } from '../hooks/useDailyVerseNotification';
-import { loadProgress, getDisplayStreak, isDailyDone } from '../constants/progress';
+import { DAILY_POINTS_GOAL, loadProgress, getDisplayStreak, getPointsToday, isDailyDone } from '../constants/progress';
+import DailyGoal from '../components/DailyGoal';
 import { colors as c } from '../constants/theme';
 
 export default function Home() {
@@ -16,6 +17,7 @@ export default function Home() {
   const [progress, setProgress] = useState(null);
   const streak = progress ? getDisplayStreak(progress) : 0;
   const dailyDone = progress ? isDailyDone(progress) : false;
+  const pointsToday = progress ? getPointsToday(progress) : 0;
 
   useFocusEffect(useCallback(() => {
     let alive = true;
@@ -81,8 +83,9 @@ export default function Home() {
               </View>
               <Icon name="chevron-right" size={22} color={c.muted} />
             </Pressable>
+            {progress && <DailyGoal points={pointsToday} goal={DAILY_POINTS_GOAL} style={s.goal} />}
             {streak > 0 && (
-              <View accessible accessibilityLabel={`${streak} ${streak === 1 ? 'dia seguido' : 'dias seguidos'} no desafio diário`} style={s.streak}>
+              <View accessible accessibilityLabel={`${streak} ${streak === 1 ? 'dia seguido' : 'dias seguidos'} jogando`} style={s.streak}>
                 <Icon name="fire" size={16} color={c.gold} />
                 <Text style={s.streakText}>{streak} {streak === 1 ? 'dia seguido' : 'dias seguidos'}</Text>
               </View>
@@ -123,6 +126,7 @@ const s = StyleSheet.create({
   dailyCopy: { flex: 1 },
   dailyTitle: { color: c.text, fontSize: 15, fontWeight: '700', marginBottom: 5 },
   dailyDescription: { color: c.muted, fontSize: 12, lineHeight: 18 },
+  goal: { marginTop: 12 },
   streak: { flexDirection: 'row', justifyContent: 'center', alignItems: 'center', gap: 5, marginTop: 14 },
   streakText: { color: c.muted, fontSize: 12 },
   footer: { color: c.muted, fontSize: 11, lineHeight: 17, textAlign: 'center', paddingTop: 24 },

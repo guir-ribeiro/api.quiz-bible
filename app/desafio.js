@@ -115,7 +115,7 @@ function BrokenLink({ onPlay }) {
     <View style={st.card}>
       <Icon name="link-variant-off" size={40} color={c.muted} />
       <Text accessibilityRole="header" style={st.title}>Este desafio não abriu</Text>
-      <Text style={st.subtitle}>O link pode ter sido cortado ao ser copiado. Peça para a pessoa enviar de novo, ou jogue uma partida agora.</Text>
+      <Text style={st.subtitle}>O link pode ter sido cortado ao ser copiado, ou ter perguntas que esta versão do app ainda não tem. Atualize o app ou peça para a pessoa enviar de novo.</Text>
       <Pressable accessibilityRole="button" onPress={onPlay} style={({ pressed }) => [st.primary, pressed && st.pressed]}>
         <Text style={st.primaryText}>Jogar uma partida</Text>
       </Pressable>

@@ -10,13 +10,15 @@ import { loadProgress, getDisplayStreak } from '../constants/progress';
  * for preciso. Some quando não há sequência viva — nas telas internas
  * um "0" seria só ruído; o convite para começar mora na tela inicial.
  */
-export default function StreakBadge({ style }) {
-  const [streak, setStreak] = useState(0);
+// `value` vem de quem acabou de salvar o progresso; sem ele, lê do aparelho.
+export default function StreakBadge({ value, style }) {
+  const [stored, setStored] = useState(0);
+  const streak = value ?? stored;
 
   useEffect(() => {
     let alive = true;
     loadProgress().then((p) => {
-      if (alive) setStreak(getDisplayStreak(p));
+      if (alive) setStored(getDisplayStreak(p));
     });
     return () => { alive = false; };
   }, []);

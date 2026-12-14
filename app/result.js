@@ -11,10 +11,12 @@ import * as Haptics from 'expo-haptics';
 import { useInterstitialAd } from '../hooks/useInterstitialAd';
 import { useReviewPrompt } from '../hooks/useReviewPrompt';
 import { isGoodResult } from '../constants/reviewPrompt';
-import { saveDailyCompletion } from '../constants/progress';
+import { DAILY_POINTS_GOAL, MIN_QUESTIONS_FOR_STREAK, recordGame } from '../constants/progress';
 import { scheduleAllNotifications } from '../hooks/useDailyVerseNotification';
 import { getVerseOfTheDay } from '../constants/verses';
 import StreakBadge from '../components/StreakBadge';
+import DailyGoal from '../components/DailyGoal';
+import { answerText, promptText } from '../constants/questionTypes';
 import { buildDailyShareText, buildGroupShareText, buildSoloShareText, DOWNLOAD_URL, parseResults, rankPositions } from '../constants/share';
 import { buildChallengeReplyText, buildChallengeShareText, buildChallengeUrl } from '../constants/challenge';
 import { shareMessage } from '../constants/shareMessage';
@@ -32,10 +34,11 @@ const MEDALS = [
 export default function Result() {
   const router = useRouter();
   const insets = useSafeAreaInsets();
-  const { teams: t, missed: m, total: tot, daily, day, results, seed, ids, challenge: challengeParam } = useLocalSearchParams();
+  const { teams: t, missed: m, total: tot, daily, day, results, seed, ids, bestCombo: bestComboParam, challenge: challengeParam } = useLocalSearchParams();
   const { showAd } = useInterstitialAd();
   const [streak, setStreak] = useState(null);
   const [shareNotice, setShareNotice] = useState('');
+  const [goal, setGoal] = useState(null); // { points, gained, justMet } depois de salvar
 
   const sorted = useMemo(
     () => [...parseJsonParam(t, [])].sort((a, b) => b.score - a.score),
@@ -69,19 +72,32 @@ export default function Result() {
   const scaleAnim = useRef(new Animated.Value(0.5)).current;
   const slideAnim = useRef(new Animated.Value(-30)).current;
 
-  // Registra a conclusão do Desafio do Dia (só ele conta pra sequência)
+  // Registra a partida uma única vez: pontos da meta diária sempre; dia
+  // jogado se for o Desafio do Dia ou tiver MIN_QUESTIONS_FOR_STREAK perguntas.
+  // Em grupo, a meta é do aparelho: somam-se os pontos de todos os times.
+  const countsForStreak = !!daily || totalQuestions >= MIN_QUESTIONS_FOR_STREAK;
+  const gamePoints = isSolo ? winner.score : sorted.reduce((sum, team) => sum + team.score, 0);
+  const recordRef = useRef(null);
   useEffect(() => {
-    if (!daily || sorted.length === 0) return;
+    if (sorted.length === 0) return;
     let alive = true;
-    saveDailyCompletion({ hits, score: winner.score }).then((p) => {
+    recordRef.current ??= recordGame({ daily: !!daily, countsForStreak, hits, score: winner.score, points: gamePoints });
+    recordRef.current.then((p) => {
       if (!alive || !p) return;
+      setGoal({
+        points: p.pointsToday,
+        gained: gamePoints,
+        justMet: p.pointsToday >= DAILY_POINTS_GOAL && p.pointsToday - gamePoints < DAILY_POINTS_GOAL,
+      });
+      if (!countsForStreak) return;
       setStreak(p.currentStreak);
       // Refaz a fila: cancela o lembrete desta noite (já jogou) e atualiza
       // o texto dos próximos com a sequência nova.
       scheduleAllNotifications();
     });
     return () => { alive = false; };
-  }, [daily, hits, winner.score, sorted.length]);
+  }, [countsForStreak, daily, hits, winner.score, gamePoints, sorted.length]);
+  const bestCombo = Number(bestComboParam) || 0;
 
   useEffect(() => {
     if (reducedMotion) {
@@ -192,9 +208,9 @@ export default function Result() {
           <MaterialCommunityIcons name="sword" size={18} color="rgba(245,199,107,0.5)" style={{ transform: [{ scaleX: -1 }] }} />
         </Animated.View>
 
-        {/* Nas partidas livres o selo compacto basta — no desafio diário
-            a sequência já aparece em destaque dentro do card. */}
-        {!daily && <StreakBadge style={{ marginBottom: 18 }} />}
+        {/* No solo a sequência já aparece em destaque dentro do card;
+            em grupo, o selo compacto basta. */}
+        {!isSolo && <StreakBadge value={streak} style={{ marginBottom: 18 }} />}
 
         {/* Card Vencedor / Resultado Solo */}
         <Animated.View style={[styles.winnerCard, { opacity: fadeAnim, transform: [{ scale: scaleAnim }] }]}>
@@ -222,6 +238,13 @@ export default function Result() {
                 <Text style={styles.pointsTxt}>{winner.score} PONTOS</Text>
               </View>
 
+              {bestCombo >= 3 && (
+                <View style={styles.comboBadge}>
+                  <MaterialCommunityIcons name="lightning-bolt" size={16} color={c.gold} />
+                  <Text style={styles.comboTxt}>{bestCombo} ACERTOS SEGUIDOS</Text>
+                </View>
+              )}
+
               {streak > 0 && (
                 <View style={styles.streakBadge}>
                   <MaterialCommunityIcons name="fire" size={18} color="#ff9800" />
@@ -245,6 +268,12 @@ export default function Result() {
             </>
           )}
         </Animated.View>
+
+        {goal && (
+          <Animated.View style={{ width: '100%', opacity: fadeAnim, marginBottom: 16 }}>
+            <DailyGoal points={goal.points} goal={DAILY_POINTS_GOAL} gained={goal.gained} justMet={goal.justMet} />
+          </Animated.View>
+        )}
 
         {challenge && (
           <Animated.View style={{ width: '100%', opacity: fadeAnim }}>
@@ -344,8 +373,8 @@ export default function Result() {
             </View>
             {missedQuestions.map((q, idx) => (
               <View key={idx} style={styles.reviewItem}>
-                <Text style={styles.reviewQuestion}>{q.question}</Text>
-                <Text style={styles.reviewAnswer}>✓ {q.options[q.correct]}</Text>
+                <Text style={styles.reviewQuestion}>{promptText(q)}</Text>
+                <Text style={styles.reviewAnswer}>✓ {answerText(q)}</Text>
               </View>
             ))}
           </Animated.View>
@@ -453,6 +482,8 @@ const styles = StyleSheet.create({
     textShadowOffset: { width: 0, height: 0 },
     textShadowRadius: 0,
   },
+  comboBadge: { flexDirection: 'row', alignItems: 'center', gap: 6, marginTop: 10 },
+  comboTxt: { color: c.gold, fontSize: 12, fontWeight: '800', letterSpacing: 1 },
   streakBadge: {
     flexDirection: 'row',
     alignItems: 'center',

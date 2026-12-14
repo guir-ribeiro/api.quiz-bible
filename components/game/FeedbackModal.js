@@ -9,7 +9,7 @@ const FEEDBACK_BORDER = { correct: c.mint, wrong: c.danger, timeout: '#ff9800', 
 
 // Aviso grande depois de cada resposta: acerto, erro, tempo esgotado ou
 // pergunta pulada (ninguém acertou).
-export default function FeedbackModal({ visible, type, pts, teamName, isSolo }) {
+export default function FeedbackModal({ visible, type, pts, teamName, isSolo, combo = 0, comboBonus = 0 }) {
   const reducedMotion = useReducedMotion();
   const anim = useRef(new Animated.Value(0)).current;
   const scaleAnim = useRef(new Animated.Value(0.5)).current;
@@ -71,6 +71,14 @@ export default function FeedbackModal({ visible, type, pts, teamName, isSolo }) 
           {cfg.icon}
           <Text style={modal.title}>{cfg.title}</Text>
           <Text style={modal.message}>{cfg.message}</Text>
+          {type === 'correct' && combo >= 2 && (
+            <View style={modal.combo}>
+              <MaterialCommunityIcons name="lightning-bolt" size={18} color="#1a1200" />
+              <Text style={modal.comboTxt}>
+                {combo} seguidas!{comboBonus > 0 ? ` +${comboBonus} de bônus` : ''}
+              </Text>
+            </View>
+          )}
         </Animated.View>
       </View>
     </Modal>
@@ -99,6 +107,17 @@ const modal = StyleSheet.create({
     letterSpacing: 0,
     textAlign: 'center',
   },
+  combo: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+    marginTop: 16,
+    paddingHorizontal: 14,
+    paddingVertical: 7,
+    borderRadius: 20,
+    backgroundColor: c.gold,
+  },
+  comboTxt: { color: '#1a1200', fontSize: 15, fontWeight: '900' },
   message: {
     fontSize: 17,
     color: 'rgba(255,255,255,0.85)',

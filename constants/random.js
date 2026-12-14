@@ -27,11 +27,28 @@ export function shuffle(items, rand = Math.random) {
 // Embaralha as alternativas e reaponta `correct` para a nova posição.
 // Sem isso a resposta certa fica onde foi escrita no banco, e no banco
 // atual ela está na letra C em 43% das perguntas.
+// Verdadeiro/Falso fica sempre nessa ordem; "coloque em ordem" ganha
+// `answerOrder` (veja constants/questionTypes.js).
 export function shuffleOptions(question, rand = Math.random) {
+  if (question.type === 'tf') return question;
+  if (question.type === 'order') return shuffleOrderItems(question, rand);
   const order = shuffle(question.options.map((_, i) => i), rand);
   return {
     ...question,
     options: order.map((i) => question.options[i]),
     correct: order.indexOf(question.correct),
+  };
+}
+
+// Os itens chegam na ordem certa; nunca devolve essa mesma ordem, senão
+// a pergunta se responderia sozinha.
+function shuffleOrderItems(question, rand) {
+  const identity = question.options.map((_, i) => i);
+  let order = shuffle(identity, rand);
+  while (order.every((v, i) => v === i)) order = shuffle(identity, rand);
+  return {
+    ...question,
+    options: order.map((i) => question.options[i]),
+    answerOrder: identity.map((i) => order.indexOf(i)),
   };
 }

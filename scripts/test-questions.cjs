@@ -19,6 +19,28 @@ const topicKeys = new Set(TOPICS.map((t) => t.key).filter((k) => k !== ALL_TOPIC
 const levels = new Set(['easy', 'medium', 'hard']);
 const norm = (t) => t.toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/[^a-z0-9]+/g, ' ').trim();
 
+const types = new Set(['tf', 'quote', 'complete', 'order']);
+
+function checkFormat(q, where) {
+  assert.ok(q.type === undefined || types.has(q.type), `${where}: type ${q.type}`);
+  if (q.type === 'tf') {
+    assert.deepEqual([...q.options], ['Verdadeiro', 'Falso'], `${where}: tf options`);
+    assert.ok(q.correct === 0 || q.correct === 1, `${where}: tf correct`);
+    assert.ok(q.question.endsWith('.'), `${where}: tf is a statement`);
+    return;
+  }
+  assert.equal(q.options.length, 4, `${where}: 4 options`);
+  assert.equal(new Set(q.options.map(norm)).size, 4, `${where}: repeated option`);
+  if (q.type === 'order') {
+    assert.equal(q.correct, undefined, `${where}: order has no correct`);
+    return;
+  }
+  assert.ok(Number.isInteger(q.correct) && q.correct >= 0 && q.correct < 4, `${where}: correct`);
+  if (q.type === 'quote') assert.ok(q.quote?.length > 10 && !/[“”"]/.test(q.quote), `${where}: quote`);
+  if (q.type === 'complete') assert.equal(q.verse?.split('___').length, 2, `${where}: one blank`);
+  if (q.type === 'quote' || q.type === 'complete') assert.ok(q.ref, `${where}: ref`);
+}
+
 const ids = new Set();
 const texts = new Map();
 for (const q of questions) {
@@ -27,12 +49,11 @@ for (const q of questions) {
   assert.ok(!ids.has(q.id), `${where}: repeated id`);
   ids.add(q.id);
   assert.ok(typeof q.question === 'string' && q.question.length >= 8, `${where}: question`);
-  assert.equal(q.options.length, 4, `${where}: 4 options`);
-  assert.equal(new Set(q.options.map(norm)).size, 4, `${where}: repeated option`);
-  assert.ok(Number.isInteger(q.correct) && q.correct >= 0 && q.correct < 4, `${where}: correct`);
+  checkFormat(q, where);
   assert.ok(levels.has(q.difficulty), `${where}: difficulty`);
   assert.ok(topicKeys.has(q.topic), `${where}: topic ${q.topic}`);
-  const key = norm(q.question);
+  // Nos formatos com enunciado fixo, o que identifica a pergunta é o conteúdo.
+  const key = norm(q.quote ?? q.verse ?? (q.type === 'order' ? q.options.join('|') : q.question));
   assert.ok(!texts.has(key), `${where}: same question as id ${texts.get(key)}`);
   texts.set(key, q.id);
 }

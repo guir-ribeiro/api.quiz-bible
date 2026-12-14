@@ -7,7 +7,7 @@ export const PRIVACY_SECTIONS = [
   },
   {
     title: 'Dados usados pelo jogo',
-    body: 'O app não exige conta. Os nomes digitados para a partida são usados para mostrar os jogadores e a pontuação durante o duelo. O progresso do Desafio do Dia, como sequência, acertos e melhor pontuação, fica salvo localmente no aparelho por meio do armazenamento do app. Você pode remover esses dados apagando o app ou seus dados no dispositivo.',
+    body: 'O app não exige conta. Os nomes digitados para a partida são usados para mostrar os jogadores e a pontuação durante o duelo. O progresso do jogo, como sequência de dias, acertos e melhor pontuação no Desafio do Dia, fica salvo localmente no aparelho por meio do armazenamento do app. Você pode remover esses dados apagando o app ou seus dados no dispositivo.',
   },
   {
     title: 'Anúncios',

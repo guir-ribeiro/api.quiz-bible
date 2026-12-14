@@ -7,6 +7,8 @@ import * as Haptics from 'expo-haptics';
 import { colors as c, page } from '../constants/theme';
 import { shuffle } from '../constants/random';
 import { parseJsonParam } from '../constants/params';
+import { markSeen } from '../constants/freshQuestions';
+import { BLANK, QUESTION_TYPES, isRightOrder, secondsFor } from '../constants/questionTypes';
 import { preloadInterstitialAd } from '../hooks/useInterstitialAd';
 import { useReducedMotion } from '../hooks/useReducedMotion';
 import { useSounds } from '../hooks/useSounds';
@@ -14,12 +16,16 @@ import FeedbackModal from '../components/game/FeedbackModal';
 import QuitModal from '../components/game/QuitModal';
 import TimerDisplay from '../components/game/TimerDisplay';
 
-const TURN_SECONDS = 20;
 const POINTS_BY_DIFFICULTY = { easy: 10, medium: 20, hard: 30 };
 const DIFFICULTY_LABELS = { easy: 'Fácil', medium: 'Médio', hard: 'Difícil' };
 const DIFFICULTY_COLORS = { easy: c.mint, medium: '#ff9800', hard: c.danger };
 const OPTION_LETTERS = ['A', 'B', 'C', 'D'];
 const LAST_QUESTION_MULTIPLIER = 2;
+
+// Acertos seguidos do mesmo jogador: a partir do 3º, cada acerto ganha bônus.
+// Errar ou deixar o tempo acabar zera a sequência de quem estava respondendo.
+const COMBO_BONUS_FROM = 3;
+const COMBO_BONUS = 5;
 
 // Quem erra passa a vez; cada roubo vale menos: 100% → 75% → 50%.
 const STEAL_MULTIPLIERS = [1, 0.75, 0.5];
@@ -44,13 +50,16 @@ export default function Game() {
   const [originalTeam, setOriginalTeam] = useState(0); // quem começou a pergunta
   const [currentTeam, setCurrentTeam] = useState(0);   // quem responde agora
   const [stealCount, setStealCount] = useState(0);     // 0 = original, 1 = 1º roubo, 2 = 2º roubo
-  const [time, setTime] = useState(TURN_SECONDS);
+  const [time, setTime] = useState(() => secondsFor(qs[0]));
   const [answered, setAnswered] = useState(false);
   const [modalVisible, setModalVisible] = useState(false);
   const [feedbackType, setFeedbackType] = useState(null);
   const [gainedPoints, setGainedPoints] = useState(0);
   const [selectedOption, setSelectedOption] = useState(null);
+  const [picks, setPicks] = useState([]);    // "coloque em ordem": índices tocados
   const [quitting, setQuitting] = useState(false);
+  const [combos, setCombos] = useState({});   // acertos seguidos por time (id → n)
+  const [feedbackCombo, setFeedbackCombo] = useState(0);
 
   // Os avisos seguem para a próxima etapa depois de um setTimeout, que
   // enxerga o estado do momento em que foi criado. Por isso o placar mais
@@ -59,10 +68,16 @@ export default function Game() {
   const pendingTimerRef = useRef(null);
   const missedQuestionsRef = useRef([]); // perguntas que ninguém acertou (revisão final)
   const resultsRef = useRef('');         // '1' acerto / '0' ninguém acertou, na ordem
+  const bestComboRef = useRef(0);        // maior sequência de acertos da partida
 
   const cardAnim = useRef(new Animated.Value(0)).current;
 
   useEffect(() => { preloadInterstitialAd(); }, []);
+
+  // Cada pergunta exibida entra no histórico, para as próximas partidas
+  // preferirem as que a pessoa ainda não viu.
+  const currentId = qs[questionIndex]?.id;
+  useEffect(() => { if (currentId != null) markSeen([currentId]); }, [currentId]);
 
   // Sair da tela (voltar, desistir) cancela o aviso pendente, senão ele
   // ainda navegaria para o resultado depois.
@@ -86,14 +101,21 @@ export default function Game() {
   const diffColor = DIFFICULTY_COLORS[qCurrent?.difficulty];
   // Sozinho não há de quem roubar; em grupo, até MAX_STEALS roubos
   // (com 2 times a vez volta para quem começou, valendo 50%).
-  const stealsAllowed = isSolo ? 0 : MAX_STEALS;
+  // Verdadeiro ou falso não tem roubo: depois de um erro, só sobra a certa.
+  const stealsAllowed = isSolo || qCurrent?.type === 'tf' ? 0 : MAX_STEALS;
 
   const stealMultiplier = STEAL_MULTIPLIERS[stealCount];
+  const currentTeamId = teams[currentTeam]?.id;
+  const currentCombo = combos[currentTeamId] || 0;
+  // O bônus já aparece no valor em disputa, para o jogador saber o que ganha.
+  const comboBonus = currentCombo + 1 >= COMBO_BONUS_FROM ? COMBO_BONUS : 0;
   const currentPoints = Math.round(
     (POINTS_BY_DIFFICULTY[qCurrent?.difficulty] || 0)
     * (isLast ? LAST_QUESTION_MULTIPLIER : 1)
     * stealMultiplier,
-  );
+  ) + comboBonus;
+
+  const setCombo = (teamId, value) => setCombos((all) => ({ ...all, [teamId]: value }));
 
   const schedule = (action, delay) => {
     clearTimeout(pendingTimerRef.current);
@@ -122,6 +144,7 @@ export default function Game() {
         missed: JSON.stringify(missedQuestionsRef.current),
         total: String(qs.length),
         results: resultsRef.current,
+        bestCombo: String(bestComboRef.current),
         ...(daily ? { daily: '1', day } : {}),
         // Para o link "Desafie um amigo" (partida livre) e para comparar o
         // placar de quem aceitou um desafio.
@@ -131,11 +154,12 @@ export default function Game() {
     });
   };
 
-  const startTurn = (teamIndex) => {
+  const startTurn = (teamIndex, question = qCurrent) => {
     setCurrentTeam(teamIndex);
-    setTime(TURN_SECONDS);
+    setTime(secondsFor(question));
     setAnswered(false);
     setSelectedOption(null);
+    setPicks([]);
   };
 
   const goToNextQuestion = () => {
@@ -144,7 +168,7 @@ export default function Game() {
     setQuestionIndex((i) => i + 1);
     setOriginalTeam(nextOriginal);
     setStealCount(0);
-    startTurn(nextOriginal);
+    startTurn(nextOriginal, qs[questionIndex + 1]);
   };
 
   // Ninguém acertou: a pergunta vai para a revisão final.
@@ -163,6 +187,7 @@ export default function Game() {
   };
 
   const handleTimeout = () => {
+    setCombo(currentTeamId, 0);
     Haptics.notificationAsync(Haptics.NotificationFeedbackType.Warning);
     // Buzzer aqui, não vaia: a vaia fica para quando ninguém acerta
     // (senão tocaria duas vezes seguidas quando a pergunta é pulada).
@@ -173,19 +198,41 @@ export default function Game() {
   const answer = (idx) => {
     if (answered || modalVisible) return;
     setSelectedOption(idx);
+    resolve(idx === qCurrent.correct);
+  };
 
-    if (idx === qCurrent.correct) {
+  // "Coloque em ordem": cada toque numera um item; tocar num item já
+  // numerado desfaz dele em diante. Com todos numerados, a resposta vale.
+  const pickInOrder = (idx) => {
+    if (answered || modalVisible) return;
+    const at = picks.indexOf(idx);
+    if (at >= 0) { setPicks(picks.slice(0, at)); return; }
+    Haptics.selectionAsync();
+    const next = [...picks, idx];
+    setPicks(next);
+    if (next.length === qCurrent.options.length) resolve(isRightOrder(qCurrent, next));
+  };
+
+  const resolve = (isRight) => {
+    if (isRight) {
       Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
       play('correct');
       resultsRef.current += '1';
+      const combo = currentCombo + 1;
+      setCombo(currentTeamId, combo);
+      bestComboRef.current = Math.max(bestComboRef.current, combo);
+      setFeedbackCombo(combo);
       addPoints(currentTeam, currentPoints);
       showFeedback('correct', currentPoints, goToNextQuestion);
     } else {
+      setCombo(currentTeamId, 0);
       Haptics.notificationAsync(Haptics.NotificationFeedbackType.Error);
       play('wrong');
       showFeedback('wrong', 0, passTurnOrSkip);
     }
   };
+
+  const format = QUESTION_TYPES[qCurrent?.type];
 
   // Desistir pede confirmação, e o cronômetro pausa enquanto a pessoa decide.
   const requestQuit = () => {
@@ -235,6 +282,8 @@ export default function Game() {
         pts={gainedPoints}
         teamName={teams[currentTeam]?.name}
         isSolo={isSolo}
+        combo={feedbackCombo}
+        comboBonus={feedbackCombo >= COMBO_BONUS_FROM ? COMBO_BONUS : 0}
       />
 
       <QuitModal
@@ -317,6 +366,13 @@ export default function Game() {
             <Text style={styles.pointsTxt}> {currentPoints} PTS</Text>
           </View>
 
+          {currentCombo >= 2 && (
+            <View accessible accessibilityLabel={`${currentCombo} acertos seguidos`} style={styles.comboBadge}>
+              <MaterialCommunityIcons name="lightning-bolt" size={12} color="#1a1200" />
+              <Text style={styles.comboTxt}>{currentCombo} SEGUIDAS</Text>
+            </View>
+          )}
+
           {isLast && (
             <View style={styles.lastBadge}>
               <FontAwesome5 name="star" size={10} color="#ffd700" />
@@ -325,10 +381,81 @@ export default function Game() {
           )}
         </View>
 
+        {format && (
+          <View style={styles.formatRow}>
+            <MaterialCommunityIcons name={format.icon} size={14} color={c.gold} />
+            <Text style={styles.formatTxt}>{format.label}</Text>
+          </View>
+        )}
+
         {/* Pergunta */}
-        <Text style={styles.question}>{qCurrent.question}</Text>
+        {qCurrent.type === 'quote' && (
+          <View style={styles.quoteBox}>
+            <Text style={styles.quoteMark}>“</Text>
+            <Text style={styles.quoteTxt}>{qCurrent.quote}</Text>
+          </View>
+        )}
+        {qCurrent.type === 'complete' ? (
+          <Text style={styles.verse} accessibilityLabel={qCurrent.verse.replace(BLANK, 'lacuna')}>
+            {qCurrent.verse.split(BLANK).map((part, i) => (
+              <Text key={i}>
+                {i > 0 && <Text style={styles.blank}>{'\u00a0'.repeat(10)}</Text>}
+                {part}
+              </Text>
+            ))}
+          </Text>
+        ) : qCurrent.type !== 'quote' && qCurrent.type !== 'tf' && (
+          <Text style={styles.question}>{qCurrent.question}</Text>
+        )}
+        {qCurrent.type === 'complete' && qCurrent.ref && <Text style={styles.verseRef}>{qCurrent.ref}</Text>}
+        {qCurrent.type === 'tf' && <Text style={styles.statement}>{qCurrent.question}</Text>}
+        {qCurrent.type === 'quote' && <Text style={styles.quoteAsk}>{qCurrent.question}</Text>}
+        {qCurrent.type === 'order' && (
+          <Text style={styles.orderHint}>Toque na ordem certa · toque de novo para desfazer</Text>
+        )}
 
         {/* Opções */}
+        {qCurrent.type === 'tf' ? (
+          <View style={styles.tfRow}>
+            {qCurrent.options.map((o, i) => (
+              <TouchableOpacity
+                key={i}
+                style={[styles.tfBtn, answered && i === selectedOption && styles.optSelected, answered && styles.optDone]}
+                accessibilityRole="button" accessibilityLabel={o} accessibilityState={{ disabled: answered || modalVisible }}
+                onPress={() => answer(i)}
+                disabled={answered || modalVisible}
+                activeOpacity={0.8}
+              >
+                <MaterialCommunityIcons name={i === 0 ? 'check-bold' : 'close-thick'} size={30} color={i === 0 ? c.mint : c.danger} />
+                <Text style={[styles.tfTxt, answered && styles.optTxtDone]}>{o}</Text>
+              </TouchableOpacity>
+            ))}
+          </View>
+        ) : qCurrent.type === 'order' ? (
+          <View style={styles.optionsGrid}>
+            {qCurrent.options.map((o, i) => {
+              const position = picks.indexOf(i);
+              const picked = position >= 0;
+              return (
+                <TouchableOpacity
+                  key={i}
+                  style={[styles.opt, picked && styles.optPicked, answered && styles.optDone]}
+                  accessibilityRole="button"
+                  accessibilityLabel={picked ? `${position + 1}º: ${o}` : o}
+                  accessibilityState={{ disabled: answered || modalVisible, selected: picked }}
+                  onPress={() => pickInOrder(i)}
+                  disabled={answered || modalVisible}
+                  activeOpacity={0.8}
+                >
+                  <View style={[styles.optLetter, picked && styles.optLetterPicked]}>
+                    <Text style={[styles.optLetterTxt, picked && styles.optLetterPickedTxt]}>{picked ? position + 1 : '·'}</Text>
+                  </View>
+                  <Text style={[styles.optTxt, answered && styles.optTxtDone]}>{o}</Text>
+                </TouchableOpacity>
+              );
+            })}
+          </View>
+        ) : (
         <View style={styles.optionsGrid}>
           {qCurrent.options.map((o, i) => (
             <TouchableOpacity
@@ -350,6 +477,7 @@ export default function Game() {
             </TouchableOpacity>
           ))}
         </View>
+        )}
 
       </Animated.View>
       </ScrollView>
@@ -515,6 +643,8 @@ const styles = StyleSheet.create({
     borderColor: 'rgba(245,199,107,0.4)',
   },
   lastTxt: { color: c.gold, fontSize: 10, fontWeight: '900', letterSpacing: 1 },
+  comboBadge: { flexDirection: 'row', alignItems: 'center', gap: 3, backgroundColor: c.gold, paddingHorizontal: 10, paddingVertical: 4, borderRadius: 20 },
+  comboTxt: { color: '#1a1200', fontSize: 10, fontWeight: '900', letterSpacing: 1 },
 
   question: {
     fontSize: 20,
@@ -561,4 +691,42 @@ const styles = StyleSheet.create({
   optLetterTxt: { color: c.gold, fontWeight: '900', fontSize: 14 },
   optTxt: { flex: 1, fontSize: 15, color: '#fff', fontWeight: '700' },
   optTxtDone: { color: c.muted },
+
+  // Formatos novos
+  formatRow: { flexDirection: 'row', alignItems: 'center', gap: 6, marginTop: 4 },
+  formatTxt: { color: c.gold, fontSize: 12, fontWeight: '900', letterSpacing: 1.2 },
+  statement: { fontSize: 21, color: '#fff', fontWeight: '700', lineHeight: 31, marginTop: 10, marginBottom: 24 },
+  quoteBox: {
+    marginTop: 12,
+    marginBottom: 12,
+    padding: 16,
+    paddingTop: 10,
+    borderRadius: 16,
+    backgroundColor: 'rgba(242,201,76,0.08)',
+    borderLeftWidth: 3,
+    borderLeftColor: c.gold,
+  },
+  quoteMark: { color: c.gold, fontSize: 36, fontWeight: '900', lineHeight: 36, height: 26 },
+  quoteTxt: { color: '#fff', fontSize: 18, lineHeight: 27, fontStyle: 'italic', fontWeight: '600' },
+  quoteAsk: { color: c.muted, fontSize: 15, fontWeight: '700', marginBottom: 16 },
+  verse: { fontSize: 19, color: '#fff', fontWeight: '600', lineHeight: 31, marginTop: 10, marginBottom: 20 },
+  verseRef: { color: c.gold, fontSize: 13, fontWeight: '800', marginTop: -12, marginBottom: 18 },
+  blank: { textDecorationLine: 'underline', textDecorationColor: c.gold, color: c.gold },
+  orderHint: { color: c.muted, fontSize: 13, marginTop: -10, marginBottom: 14 },
+  tfRow: { flexDirection: 'row', gap: 12 },
+  tfBtn: {
+    flex: 1,
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 8,
+    paddingVertical: 26,
+    borderRadius: 18,
+    backgroundColor: c.elevated,
+    borderWidth: 1,
+    borderColor: '#36506C',
+  },
+  tfTxt: { color: '#fff', fontSize: 16, fontWeight: '800' },
+  optPicked: { borderColor: c.gold, backgroundColor: 'rgba(242,201,76,0.10)' },
+  optLetterPicked: { backgroundColor: c.gold },
+  optLetterPickedTxt: { color: '#1a1200' },
 });

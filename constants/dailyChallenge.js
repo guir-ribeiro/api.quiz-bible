@@ -39,7 +39,9 @@ export function getDailyQuestions(date = new Date()) {
   const selected = [];
 
   for (const [difficulty, count] of DAILY_MIX) {
-    const pool = questions.filter((q) => q.difficulty === difficulty);
+    // Só múltipla escolha clássica: os formatos novos (1.3.1) mudariam o
+    // sorteio e quem está na versão anterior veria outro desafio no mesmo dia.
+    const pool = questions.filter((q) => !q.type && q.difficulty === difficulty);
     selected.push(...shuffle(pool, rand).slice(0, count));
   }
 

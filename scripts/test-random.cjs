@@ -34,6 +34,25 @@ for (let seed = 1; seed < 50; seed++) {
 }
 assert.equal(q.correct, 1, 'shuffleOptions must not mutate its input');
 
+// Verdadeiro ou falso não embaralha: "Verdadeiro" fica sempre à esquerda.
+const tf = { type: 'tf', question: 'Davi era pastor.', options: ['Verdadeiro', 'Falso'], correct: 0 };
+assert.equal(shuffleOptions(tf, seededRandom(3)), tf);
+
+// Coloque em ordem: nunca já vem na ordem certa, e answerOrder a reconstrói.
+const types = load('constants/questionTypes.js');
+const order = { type: 'order', question: 'Ordene', options: ['Abraão', 'Isaque', 'Jacó', 'José'] };
+for (let seed = 1; seed < 200; seed++) {
+  const s = shuffleOptions(order, seededRandom(seed));
+  assert.notDeepEqual([...s.options], order.options, `seed ${seed}: came already in order`);
+  assert.deepEqual([...types.orderedOptions(s)], order.options);
+  assert.ok(types.isRightOrder(s, [...s.answerOrder]));
+  assert.ok(!types.isRightOrder(s, [...s.answerOrder].reverse()));
+  assert.ok(!types.isRightOrder(s, s.answerOrder.slice(0, 3)));
+}
+assert.equal(types.answerText({ ...order, answerOrder: [0, 1, 2, 3] }), 'Abraão → Isaque → Jacó → José');
+assert.equal(types.secondsFor(order), 30);
+assert.equal(types.secondsFor(q), 20);
+
 // Desafio do Dia: mesma seleção das versões anteriores, alternativas estáveis
 const questionsModule = load('app/questions.js');
 const daily = load('constants/dailyChallenge.js', { '../app/questions': questionsModule, './random': random });
@@ -54,10 +73,12 @@ assert.equal(daily.isDayKey('2026-12-13'), false);
 assert.equal(daily.isDayKey(undefined), false);
 
 // Com as alternativas embaralhadas, nenhuma letra concentra as respostas
+// (só formatos de 4 alternativas: V/F não embaralha, ordenar não tem letra).
+const lettered = questionsModule.questions.filter((x) => x.type !== 'tf' && x.type !== 'order');
 const counts = [0, 0, 0, 0];
 const rand = seededRandom(7);
-for (const question of questionsModule.questions) counts[shuffleOptions(question, rand).correct]++;
-const share = counts.map((n) => n / questionsModule.questions.length);
+for (const question of lettered) counts[shuffleOptions(question, rand).correct]++;
+const share = counts.map((n) => n / lettered.length);
 assert.ok(share.every((x) => x > 0.2 && x < 0.3), `Unbalanced answer letters: ${share}`);
 
 console.log('random: ok', counts);
